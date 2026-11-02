@@ -3,11 +3,17 @@ const PEOPLE_KEY = 'meetup.people';
 
 const DEFAULTS = {
   name: '',
+  language: 'auto',
+  micMuted: true,
   micId: '',
   speakerId: '',
-  noiseSuppression: true,
+  noiseSuppression: 'rnnoise',
   echoCancellation: true,
   autoGainControl: true,
+  inputVolume: 100,
+  outputVolume: 100,
+  autoSensitivity: true,
+  sensitivity: -50,
   showStats: false,
   quality: {
     resolution: '1080',
@@ -34,6 +40,15 @@ function write(key, value) {
   } catch {}
 }
 
+const NOISE_MODES = ['rnnoise', 'browser', 'off'];
+const LANGUAGE_CHOICES = ['auto', 'en', 'pt', 'es'];
+
+const RANGES = {
+  inputVolume: [0, 200],
+  outputVolume: [0, 200],
+  sensitivity: [-100, 0],
+};
+
 const CHOICES = {
   resolution: ['720', '1080', '1440', 'source'],
   fps: [30, 60],
@@ -46,7 +61,17 @@ export function loadSettings() {
   for (const [key, allowed] of Object.entries(CHOICES)) {
     if (!allowed.includes(quality[key])) quality[key] = DEFAULTS.quality[key];
   }
-  return { ...DEFAULTS, ...saved, quality };
+  const result = { ...DEFAULTS, ...saved, quality };
+  if (result.noiseSuppression === false) result.noiseSuppression = 'off';
+  if (!NOISE_MODES.includes(result.noiseSuppression)) result.noiseSuppression = DEFAULTS.noiseSuppression;
+  for (const [key, [min, max]] of Object.entries(RANGES)) {
+    const value = Number(result[key]);
+    result[key] = Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : DEFAULTS[key];
+  }
+  result.autoSensitivity = result.autoSensitivity !== false;
+  result.micMuted = result.micMuted !== false;
+  if (!LANGUAGE_CHOICES.includes(result.language)) result.language = DEFAULTS.language;
+  return result;
 }
 
 export function saveSettings(settings) {

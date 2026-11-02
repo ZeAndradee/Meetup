@@ -25,11 +25,14 @@
       </div>
       <form id="lobby-form" class="lobby-form" autocomplete="off" novalidate>
         <label class="field">
-          <span class="field-label">Your name</span>
-          <input id="name" name="name" maxlength="32" autocomplete="nickname" spellcheck="false" placeholder="What friends call you">
+          <span class="field-label" data-i18n="lobby.nameLabel">Your name</span>
+          <input id="name" name="name" maxlength="32" autocomplete="nickname" spellcheck="false" placeholder="What friends call you" data-i18n-placeholder="lobby.namePlaceholder">
         </label>
-        <button id="lobby-go" class="btn primary" type="submit"></button>
-        <button id="lobby-alt" class="btn quiet" type="button" hidden>Create a new room</button>
+        <div class="lobby-actions">
+          <button id="lobby-mic" class="ctl lobby-mic" type="button"></button>
+          <button id="lobby-go" class="btn primary" type="submit"></button>
+        </div>
+        <button id="lobby-alt" class="btn quiet" type="button" hidden data-i18n="lobby.newRoom">Create a new room</button>
       </form>
       <p id="lobby-note" class="lobby-note" role="status"></p>
     </div>
@@ -37,14 +40,14 @@
 
   <div id="room" class="room" hidden>
     <header class="topbar">
-      <button id="copy-link" class="room-chip" type="button" data-tip="Copy invite link" aria-label="Copy invite link">
+      <button id="copy-link" class="room-chip" type="button" data-tip="Copy invite link" aria-label="Copy invite link" data-i18n-tip="room.copyInvite" data-i18n-aria="room.copyInvite">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="16" r="5.5" fill="currentColor"/><path d="M18.25 9.53a9 9 0 0 1 0 12.94" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M21.73 5.93a14 14 0 0 1 0 20.14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".5"/></svg>
         <span id="room-code"></span>
         <span class="chip-icon" data-icon="copy"></span>
       </button>
       <div class="topbar-end">
-        <span id="conn" class="conn" role="status" hidden>Reconnecting…</span>
-        <button id="btn-settings" class="top-btn" type="button" data-tip="Settings" aria-label="Settings" data-icon="settings"></button>
+        <span id="conn" class="conn" role="status" hidden data-i18n="room.reconnecting">Reconnecting…</span>
+        <button id="btn-settings" class="top-btn" type="button" data-tip="Settings" aria-label="Settings" data-i18n-tip="room.settings" data-i18n-aria="room.settings" data-icon="settings"></button>
       </div>
     </header>
 
@@ -60,42 +63,42 @@
       <button id="btn-deafen" class="ctl" type="button"></button>
       <div class="ctl-split">
         <button id="btn-share" class="ctl" type="button"></button>
-        <button id="btn-share-opts" class="ctl ctl-caret" type="button" data-tip="Stream quality" aria-label="Stream quality" aria-haspopup="dialog" aria-expanded="false" data-icon="chevronUp"></button>
+        <button id="btn-share-opts" class="ctl ctl-caret" type="button" data-tip="Stream quality" aria-label="Stream quality" data-i18n-tip="room.streamQuality" data-i18n-aria="room.streamQuality" aria-haspopup="dialog" aria-expanded="false" data-icon="chevronUp"></button>
       </div>
-      <button id="btn-leave" class="ctl ctl-leave" type="button" data-tip="Leave" aria-label="Leave room" data-icon="leave"></button>
+      <button id="btn-leave" class="ctl ctl-leave" type="button" data-tip="Leave" aria-label="Leave room" data-i18n-tip="room.leave" data-i18n-aria="room.leaveRoom" data-icon="leave"></button>
     </footer>
   </div>
 
   <div id="share-pop" class="pop share-pop" role="dialog" aria-labelledby="share-pop-title" hidden>
-    <h2 id="share-pop-title" class="pop-title">Stream quality</h2>
-    <div class="tabs" role="tablist" aria-label="Stream settings">
-      <button id="share-tab-basic" type="button" role="tab" data-tab="basic" aria-controls="share-panel-basic" aria-selected="true">Basic</button>
-      <button id="share-tab-advanced" type="button" role="tab" data-tab="advanced" aria-controls="share-panel-advanced" aria-selected="false" tabindex="-1">Advanced</button>
+    <h2 id="share-pop-title" class="pop-title" data-i18n="room.streamQuality">Stream quality</h2>
+    <div class="tabs" role="tablist" aria-label="Stream settings" data-i18n-aria="share.tabs">
+      <button id="share-tab-basic" type="button" role="tab" data-tab="basic" aria-controls="share-panel-basic" aria-selected="true" data-i18n="share.basic">Basic</button>
+      <button id="share-tab-advanced" type="button" role="tab" data-tab="advanced" aria-controls="share-panel-advanced" aria-selected="false" tabindex="-1" data-i18n="share.advanced">Advanced</button>
     </div>
     <div id="share-panel-basic" class="tab-panel" role="tabpanel" aria-labelledby="share-tab-basic">
       <div class="opt">
-        <span class="opt-label" id="lbl-res">Resolution</span>
+        <span class="opt-label" id="lbl-res" data-i18n="share.resolution">Resolution</span>
         <div class="seg" data-setting="resolution" role="radiogroup" aria-labelledby="lbl-res">
           <button type="button" role="radio" data-value="720">720p</button>
           <button type="button" role="radio" data-value="1080">1080p</button>
           <button type="button" role="radio" data-value="1440">1440p</button>
-          <button type="button" role="radio" data-value="source">Source</button>
+          <button type="button" role="radio" data-value="source" data-i18n="share.source">Source</button>
         </div>
       </div>
       <div class="opt">
-        <span class="opt-label" id="lbl-fps">Frame rate</span>
+        <span class="opt-label" id="lbl-fps" data-i18n="share.fps">Frame rate</span>
         <div class="seg" data-setting="fps" role="radiogroup" aria-labelledby="lbl-fps">
           <button type="button" role="radio" data-value="30">30 fps</button>
           <button type="button" role="radio" data-value="60">60 fps</button>
         </div>
       </div>
       <label class="switch-row">
-        <span>Include audio</span>
+        <span data-i18n="share.audio">Include audio</span>
         <input id="share-audio" type="checkbox" class="switch">
       </label>
       <label class="switch-row">
         <span class="switch-text">
-          <span>Window audio only</span>
+          <span data-i18n="share.windowAudio">Window audio only</span>
           <small id="share-window-hint"></small>
         </span>
         <input id="share-window-audio" type="checkbox" class="switch">
@@ -103,20 +106,20 @@
     </div>
     <div id="share-panel-advanced" class="tab-panel" role="tabpanel" aria-labelledby="share-tab-advanced" hidden>
       <div class="opt">
-        <span class="opt-label" id="lbl-pri">When bandwidth runs short, lower</span>
+        <span class="opt-label" id="lbl-pri" data-i18n="share.priority">When bandwidth runs short, lower</span>
         <div class="seg" data-setting="priority" role="radiogroup" aria-labelledby="lbl-pri">
-          <button type="button" role="radio" data-value="quality">Image quality</button>
-          <button type="button" role="radio" data-value="resolution">Resolution</button>
-          <button type="button" role="radio" data-value="framerate">Frame rate</button>
+          <button type="button" role="radio" data-value="quality" data-i18n="share.priorityQuality">Image quality</button>
+          <button type="button" role="radio" data-value="resolution" data-i18n="share.resolution">Resolution</button>
+          <button type="button" role="radio" data-value="framerate" data-i18n="share.fps">Frame rate</button>
         </div>
       </div>
       <div class="opt-pair">
         <label class="opt">
-          <span class="opt-label">Bitrate</span>
+          <span class="opt-label" data-i18n="share.bitrate">Bitrate</span>
           <select id="share-bitrate" class="select"></select>
         </label>
         <label class="opt">
-          <span class="opt-label">Codec</span>
+          <span class="opt-label" data-i18n="share.codec">Codec</span>
           <select id="share-codec" class="select"></select>
         </label>
       </div>
@@ -131,12 +134,12 @@
       <strong id="user-pop-name"></strong>
     </div>
     <div class="slider-row">
-      <label for="user-pop-volume">Volume</label>
+      <label for="user-pop-volume" data-i18n="user.volume">Volume</label>
       <output id="user-pop-value" for="user-pop-volume">100%</output>
     </div>
     <input id="user-pop-volume" class="slider" type="range" min="0" max="600" step="1">
     <label class="switch-row">
-      <span>Mute for me</span>
+      <span data-i18n="user.mute">Mute for me</span>
       <input id="user-pop-mute" type="checkbox" class="switch">
     </label>
   </div>
@@ -149,21 +152,21 @@
     <div id="stream-menu-audio" class="menu-group">
       <div class="menu-volume">
         <div class="slider-row">
-          <label for="stream-menu-volume">Stream volume</label>
+          <label for="stream-menu-volume" data-i18n="stream.volume">Stream volume</label>
           <output id="stream-menu-value" for="stream-menu-volume">100%</output>
         </div>
         <input id="stream-menu-volume" class="slider" type="range" min="0" max="600" step="1">
       </div>
       <label class="menu-item">
         <span data-icon="volumeOff"></span>
-        <span class="menu-label">Mute stream</span>
+        <span class="menu-label" data-i18n="stream.mute">Mute stream</span>
         <input id="stream-menu-mute" type="checkbox" class="switch">
       </label>
     </div>
     <div id="stream-menu-view" class="menu-group">
       <label class="menu-item">
         <span data-icon="activity"></span>
-        <span class="menu-label">Stream info</span>
+        <span class="menu-label" data-i18n="stream.info">Stream info</span>
         <input id="stream-menu-stats" type="checkbox" class="switch">
       </label>
       <button class="menu-item" type="button" data-item="focus"></button>
@@ -175,30 +178,121 @@
     </div>
   </div>
 
-  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
-    <div class="dialog-head">
-      <h2 id="settings-title">Settings</h2>
-      <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings" data-icon="x"></button>
+  <dialog id="settings" class="dialog settings" aria-labelledby="settings-title">
+    <nav class="set-nav">
+      <h2 id="settings-title" class="set-nav-title" data-i18n="settings.title">Settings</h2>
+      <div class="set-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria="settings.sections" aria-orientation="vertical">
+        <button id="set-tab-profile" type="button" role="tab" data-tab="profile" aria-controls="set-panel-profile" aria-selected="false" tabindex="-1"><span data-icon="user"></span><span data-i18n="settings.profile">Profile</span></button>
+        <button id="set-tab-voice" type="button" role="tab" data-tab="voice" aria-controls="set-panel-voice" aria-selected="true"><span data-icon="mic"></span><span data-i18n="settings.voice">Voice &amp; audio</span></button>
+        <button id="set-tab-language" type="button" role="tab" data-tab="language" aria-controls="set-panel-language" aria-selected="false" tabindex="-1"><span data-icon="globe"></span><span data-i18n="settings.language">Language</span></button>
+        <button id="set-tab-keys" type="button" role="tab" data-tab="keys" aria-controls="set-panel-keys" aria-selected="false" tabindex="-1"><span data-icon="keyboard"></span><span data-i18n="settings.keys">Shortcuts</span></button>
+      </div>
+    </nav>
+    <div class="set-body">
+      <button id="settings-close" class="icon-btn set-close" type="button" aria-label="Close settings" data-i18n-aria="settings.close" data-icon="x"></button>
+
+      <section id="set-panel-profile" class="set-panel" role="tabpanel" aria-labelledby="set-tab-profile" hidden>
+        <h3 class="set-title" data-i18n="settings.profile">Profile</h3>
+        <label class="field">
+          <span class="field-label" data-i18n="settings.displayName">Display name</span>
+          <input id="set-name" maxlength="32" spellcheck="false" autocomplete="nickname">
+        </label>
+      </section>
+
+      <section id="set-panel-voice" class="set-panel" role="tabpanel" aria-labelledby="set-tab-voice">
+        <h3 class="set-title" data-i18n="settings.voice">Voice &amp; audio</h3>
+        <div class="set-grid">
+          <label class="field set-in">
+            <span class="field-label" data-i18n="settings.inputDevice">Input device</span>
+            <select id="set-mic" class="select"></select>
+          </label>
+          <label id="set-speaker-field" class="field set-out">
+            <span class="field-label" data-i18n="settings.outputDevice">Output device</span>
+            <select id="set-speaker" class="select"></select>
+          </label>
+          <div class="set-volume set-in">
+            <div class="slider-row field-label">
+              <label for="set-in-volume" data-i18n="settings.inputVolume">Input volume</label>
+              <output id="set-in-value" for="set-in-volume">100%</output>
+            </div>
+            <input id="set-in-volume" class="slider" type="range" min="0" max="200" step="1">
+          </div>
+          <div class="set-volume set-out">
+            <div class="slider-row field-label">
+              <label for="set-out-volume" data-i18n="settings.outputVolume">Output volume</label>
+              <output id="set-out-value" for="set-out-volume">100%</output>
+            </div>
+            <input id="set-out-volume" class="slider" type="range" min="0" max="200" step="1">
+          </div>
+        </div>
+
+        <div class="set-group">
+          <div class="set-group-head">
+            <h4 id="lbl-sens" data-i18n="settings.sensitivity">Input sensitivity</h4>
+            <output id="set-threshold-value" for="set-threshold"></output>
+          </div>
+          <label class="switch-row">
+            <span data-i18n="settings.autoSensitivity">Automatically determine input sensitivity</span>
+            <input id="set-auto" type="checkbox" class="switch">
+          </label>
+          <div id="set-sens" class="sens">
+            <div class="sens-meter" aria-hidden="true">
+              <span class="sens-level"></span>
+              <span class="sens-mark"></span>
+            </div>
+            <input id="set-threshold" class="sens-slider" type="range" min="-100" max="0" step="1" aria-labelledby="lbl-sens">
+          </div>
+          <p id="set-sens-hint" class="opt-hint"></p>
+        </div>
+
+        <div class="set-group">
+          <div class="set-group-head">
+            <h4 data-i18n="settings.micTest">Mic test</h4>
+            <button id="set-test" class="btn sm test-btn" type="button" aria-pressed="false">Let’s check</button>
+          </div>
+          <p class="opt-hint" data-i18n="settings.micTestHint">Hear yourself the way others hear you, after noise suppression and sensitivity. Use headphones to avoid feedback.</p>
+        </div>
+
+        <div class="set-group">
+          <h4 id="lbl-ns" data-i18n="settings.noise">Noise suppression</h4>
+          <div id="set-ns" class="seg" role="radiogroup" aria-labelledby="lbl-ns">
+            <button type="button" role="radio" data-value="rnnoise" data-i18n="settings.noiseAdvanced">Advanced</button>
+            <button type="button" role="radio" data-value="browser" data-i18n="settings.noiseStandard">Standard</button>
+            <button type="button" role="radio" data-value="off" data-i18n="settings.noiseOff">Off</button>
+          </div>
+          <p id="set-ns-hint" class="opt-hint"></p>
+          <div class="switches">
+            <label class="switch-row"><span data-i18n="settings.echo">Echo cancellation</span><input id="set-ec" type="checkbox" class="switch"></label>
+            <label class="switch-row">
+              <span class="switch-text">
+                <span data-i18n="settings.agc">Automatic gain control</span>
+                <small data-i18n="settings.agcHint">Evens out your volume when you move away from the mic.</small>
+              </span>
+              <input id="set-agc" type="checkbox" class="switch">
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section id="set-panel-language" class="set-panel" role="tabpanel" aria-labelledby="set-tab-language" hidden>
+        <h3 class="set-title" data-i18n="settings.language">Language</h3>
+        <label class="field">
+          <span class="field-label" data-i18n="settings.languageField">App language</span>
+          <select id="set-language" class="select"></select>
+        </label>
+        <p class="opt-hint" data-i18n="settings.languageHint">By default Meetup uses your system language.</p>
+      </section>
+
+      <section id="set-panel-keys" class="set-panel" role="tabpanel" aria-labelledby="set-tab-keys" hidden>
+        <h3 class="set-title" data-i18n="settings.keys">Shortcuts</h3>
+        <dl class="keys">
+          <div><dt data-i18n="keys.mute">Mute</dt><dd><kbd>M</kbd></dd></div>
+          <div><dt data-i18n="keys.deafen">Deafen</dt><dd><kbd>D</kbd></dd></div>
+          <div><dt data-i18n="keys.fullscreen">Full screen on the focused stream</dt><dd><kbd>F</kbd></dd></div>
+          <div><dt data-i18n="keys.grid">Back to the grid</dt><dd><kbd>Esc</kbd></dd></div>
+        </dl>
+      </section>
     </div>
-    <label class="field">
-      <span class="field-label">Display name</span>
-      <input id="set-name" maxlength="32" spellcheck="false" autocomplete="nickname">
-    </label>
-    <label class="field">
-      <span class="field-label">Microphone</span>
-      <select id="set-mic" class="select"></select>
-    </label>
-    <div class="meter" aria-hidden="true"><span id="set-meter"></span></div>
-    <label id="set-speaker-field" class="field">
-      <span class="field-label">Speaker</span>
-      <select id="set-speaker" class="select"></select>
-    </label>
-    <div class="switches">
-      <label class="switch-row"><span>Noise suppression</span><input id="set-ns" type="checkbox" class="switch"></label>
-      <label class="switch-row"><span>Echo cancellation</span><input id="set-ec" type="checkbox" class="switch"></label>
-      <label class="switch-row"><span>Automatic gain</span><input id="set-agc" type="checkbox" class="switch"></label>
-    </div>
-    <p class="dialog-foot">Press <kbd>M</kbd> to mute and <kbd>D</kbd> to deafen.</p>
   </dialog>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>

@@ -47,6 +47,8 @@ Set `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` and `MAX_PEERS` under the Wor
 - Click a stream to focus it. Everyone else, and any other streams, move to a strip underneath. Hover the focused stream and use the arrow above that strip to hide or show it.
 - Hover a stream for its volume (0–600%) and full screen. Double-click a focused stream for full screen.
 - Right-click a stream for its volume, mute, stream info (resolution, fps, bitrate, codec, loss), focus, full screen and stop watching (or stop sharing, on your own stream).
+- **Settings → Voice & audio** holds input and output devices, input and output volume (0–200%), a mic test that plays you back the way others hear you, and **input sensitivity**: automatic by default, or turn it off and drag the marker over the live meter so only sound louder than it is sent.
+- **Noise suppression** in Settings defaults to **Advanced**: your mic runs through [RNNoise](https://github.com/xiph/rnnoise), a small neural network that removes keyboard clicks, fans and background chatter before your voice leaves the browser. **Standard** uses the browser's built-in filter, which only handles steady noise. If a browser can't run RNNoise, it falls back to Standard.
 - `M` mutes, `D` deafens (silences voices but keeps stream audio), `F` toggles full screen on the focused stream, `Esc` goes back to the grid.
 
 ## Why the stream stays smooth
@@ -80,3 +82,7 @@ Set `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` and `MAX_PEERS` under the Wor
 | `TURN_URL` | none | TURN server URL(s), comma separated, e.g. `turn:turn.example.com:3478` |
 | `TURN_USERNAME` | none | TURN username |
 | `TURN_CREDENTIAL` | none | TURN password |
+
+## Vendored files
+
+`public/vendor/noise` holds the RNNoise worklet and WebAssembly files from [`@sapphi-red/web-noise-suppressor`](https://github.com/sapphi-red/web-noise-suppressor) (MIT), copied so the app runs without a bundler. After upgrading that package, run `npm run vendor` to refresh them.

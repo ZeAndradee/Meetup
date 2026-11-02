@@ -9,10 +9,13 @@ const CHIMES = {
 export class Mixer {
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
-    this.buses = { voice: this.ctx.createGain(), stream: this.ctx.createGain() };
-    for (const bus of Object.values(this.buses)) bus.connect(this.ctx.destination);
+    this.master = this.ctx.createGain();
+    this.master.connect(this.ctx.destination);
+    this.buses = { voice: this.ctx.createGain(), stream: this.ctx.createGain(), monitor: this.ctx.createGain() };
+    for (const bus of Object.values(this.buses)) bus.connect(this.master);
     this.nodes = new Map();
-    this.buffer = new Float32Array(512);
+    const size = Math.min(32768, 2 ** Math.ceil(Math.log2(this.ctx.sampleRate * 0.25)));
+    this.buffer = new Float32Array(size);
   }
 
   resume() {
@@ -32,7 +35,7 @@ export class Mixer {
     }
     const source = this.ctx.createMediaStreamSource(stream);
     const analyser = this.ctx.createAnalyser();
-    analyser.fftSize = 512;
+    analyser.fftSize = this.buffer.length;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
     let gain = null;
@@ -50,13 +53,20 @@ export class Mixer {
     if (node?.gain) node.gain.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.02);
   }
 
-  level(key) {
+  peak(key) {
     const node = this.nodes.get(key);
     if (!node) return 0;
     node.analyser.getFloatTimeDomainData(this.buffer);
-    let sum = 0;
-    for (let i = 0; i < this.buffer.length; i++) sum += this.buffer[i] * this.buffer[i];
-    return Math.sqrt(sum / this.buffer.length);
+    const now = this.ctx.currentTime;
+    const elapsed = node.read == null ? Infinity : now - node.read;
+    node.read = now;
+    const fresh = Math.min(this.buffer.length, Math.ceil(elapsed * this.ctx.sampleRate) + 256);
+    let max = 0;
+    for (let i = this.buffer.length - fresh; i < this.buffer.length; i++) {
+      const value = Math.abs(this.buffer[i]);
+      if (value > max) max = value;
+    }
+    return max;
   }
 
   remove(key) {
@@ -70,6 +80,10 @@ export class Mixer {
 
   setDeafened(deafened) {
     this.buses.voice.gain.setTargetAtTime(deafened ? 0 : 1, this.ctx.currentTime, 0.01);
+  }
+
+  setOutputVolume(volume) {
+    this.master.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.02);
   }
 
   async setSink(deviceId) {

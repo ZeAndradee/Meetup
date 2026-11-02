@@ -64,10 +64,10 @@ export function captureScreen(quality) {
   return navigator.mediaDevices.getDisplayMedia(options);
 }
 
-export async function captureMic(settings) {
+export async function captureMic(settings, browserNoiseSuppression) {
   const base = {
     echoCancellation: settings.echoCancellation,
-    noiseSuppression: settings.noiseSuppression,
+    noiseSuppression: browserNoiseSuppression,
     autoGainControl: settings.autoGainControl,
     channelCount: 1,
   };
