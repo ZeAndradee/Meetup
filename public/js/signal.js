@@ -15,6 +15,8 @@ export class Signal {
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;
+      clearInterval(this.pinger);
+      this.pinger = setInterval(() => this.sendNow({ t: 'ping' }), 25000);
       this.handlers.onOpen();
     };
     ws.onmessage = (event) => {
@@ -28,6 +30,7 @@ export class Signal {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      clearInterval(this.pinger);
       this.isReady = false;
       if (this.closed) return;
       this.handlers.onDown();
@@ -57,6 +60,7 @@ export class Signal {
   close() {
     this.closed = true;
     clearTimeout(this.timer);
+    clearInterval(this.pinger);
     this.ws?.close();
   }
 }

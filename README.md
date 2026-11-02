@@ -24,7 +24,19 @@ npm run tunnel
 
 The tunnel prints an `https://….trycloudflare.com` address. Open that address yourself, create a room, then use **Copy invite link**. The copied link always points at whatever address you opened the app from.
 
-For a permanent link, deploy the folder to any host that runs Node and serves HTTPS (Render, Fly.io, Railway, a VPS behind Caddy or nginx).
+For a permanent link, deploy the folder to any host that runs Node and serves HTTPS (Render, Fly.io, Railway, a VPS behind Caddy or nginx), or to Cloudflare Workers as below.
+
+## Deploy to Cloudflare
+
+Cloudflare can't run `server.js`, so `worker/index.js` does the same job there: it serves `public/`, answers `/config`, and runs each room's signaling in a Durable Object. Deploying only the static files gives 404s on room links and leaves everyone stuck on "Reconnecting…".
+
+```bash
+npm run deploy
+```
+
+This needs Node 22 or later and a Cloudflare login (`npx wrangler login`). `wrangler.jsonc` names the Worker `meetup` and attaches `meetup.trackr.fm`; change both to match your account. If the repository is connected to Cloudflare Workers Builds, pushing is enough. Durable Objects work on the free plan.
+
+Set `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` and `MAX_PEERS` under the Worker's **Settings → Variables and Secrets**.
 
 ## Using it
 

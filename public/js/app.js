@@ -171,7 +171,7 @@ function makeRoomId() {
 }
 
 function wsUrl() {
-  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws?room=${encodeURIComponent(app.room)}`;
 }
 
 function inviteUrl() {
