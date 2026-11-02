@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1a1b21">
+  <meta name="description" content="Peer-to-peer voice rooms with smooth screen sharing for games.">
+  <title>Meetup</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <main id="lobby" class="lobby">
+    <div class="lobby-col">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="16" r="5.5" fill="currentColor"/><path d="M18.25 9.53a9 9 0 0 1 0 12.94" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M21.73 5.93a14 14 0 0 1 0 20.14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".5"/></svg>
+        <span>Meetup</span>
+      </div>
+      <div class="lobby-hero">
+        <p id="lobby-lead" class="lobby-lead" hidden></p>
+        <h1 id="lobby-title" class="lobby-title"></h1>
+        <p id="lobby-sub" class="lobby-sub"></p>
+      </div>
+      <form id="lobby-form" class="lobby-form" autocomplete="off" novalidate>
+        <label class="field">
+          <span class="field-label">Your name</span>
+          <input id="name" name="name" maxlength="32" autocomplete="nickname" spellcheck="false" placeholder="What friends call you">
+        </label>
+        <button id="lobby-go" class="btn primary" type="submit"></button>
+        <button id="lobby-alt" class="btn quiet" type="button" hidden>Create a new room</button>
+      </form>
+      <p id="lobby-note" class="lobby-note" role="status"></p>
+    </div>
+  </main>
+
+  <div id="room" class="room" hidden>
+    <header class="topbar">
+      <button id="copy-link" class="room-chip" type="button" data-tip="Copy invite link" aria-label="Copy invite link">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="16" r="5.5" fill="currentColor"/><path d="M18.25 9.53a9 9 0 0 1 0 12.94" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M21.73 5.93a14 14 0 0 1 0 20.14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".5"/></svg>
+        <span id="room-code"></span>
+        <span class="chip-icon" data-icon="copy"></span>
+      </button>
+      <span id="conn" class="conn" role="status" hidden>Reconnecting…</span>
+    </header>
+
+    <section class="stage">
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <footer class="dock">
+      <button id="btn-mic" class="ctl" type="button"></button>
+      <button id="btn-deafen" class="ctl" type="button"></button>
+      <div class="ctl-split">
+        <button id="btn-share" class="ctl" type="button"></button>
+        <button id="btn-share-opts" class="ctl ctl-caret" type="button" data-tip="Stream quality" aria-label="Stream quality" aria-haspopup="dialog" aria-expanded="false" data-icon="chevronUp"></button>
+      </div>
+      <button id="btn-settings" class="ctl" type="button" data-tip="Settings" aria-label="Settings" data-icon="settings"></button>
+      <button id="btn-leave" class="ctl ctl-leave" type="button" data-tip="Leave" aria-label="Leave room" data-icon="leave"></button>
+    </footer>
+  </div>
+
+  <div id="share-pop" class="pop share-pop" role="dialog" aria-labelledby="share-pop-title" hidden>
+    <h2 id="share-pop-title" class="pop-title">Stream quality</h2>
+    <div class="opt">
+      <span class="opt-label" id="lbl-res">Resolution</span>
+      <div class="seg" data-setting="resolution" role="radiogroup" aria-labelledby="lbl-res">
+        <button type="button" role="radio" data-value="720">720p</button>
+        <button type="button" role="radio" data-value="1080">1080p</button>
+        <button type="button" role="radio" data-value="1440">1440p</button>
+        <button type="button" role="radio" data-value="source">Source</button>
+      </div>
+    </div>
+    <div class="opt">
+      <span class="opt-label" id="lbl-fps">Frame rate</span>
+      <div class="seg" data-setting="fps" role="radiogroup" aria-labelledby="lbl-fps">
+        <button type="button" role="radio" data-value="30">30 fps</button>
+        <button type="button" role="radio" data-value="60">60 fps</button>
+      </div>
+    </div>
+    <div class="opt">
+      <span class="opt-label" id="lbl-pri">When bandwidth runs short, lower</span>
+      <div class="seg" data-setting="priority" role="radiogroup" aria-labelledby="lbl-pri">
+        <button type="button" role="radio" data-value="quality">Image quality</button>
+        <button type="button" role="radio" data-value="resolution">Resolution</button>
+        <button type="button" role="radio" data-value="framerate">Frame rate</button>
+      </div>
+    </div>
+    <div class="opt-pair">
+      <label class="opt">
+        <span class="opt-label">Bitrate</span>
+        <select id="share-bitrate" class="select"></select>
+      </label>
+      <label class="opt">
+        <span class="opt-label">Codec</span>
+        <select id="share-codec" class="select"></select>
+      </label>
+    </div>
+    <p id="codec-hint" class="opt-hint"></p>
+    <label class="switch-row">
+      <span>Include audio</span>
+      <input id="share-audio" type="checkbox" class="switch">
+    </label>
+    <label class="switch-row">
+      <span class="switch-text">
+        <span>Window audio only</span>
+        <small id="share-window-hint"></small>
+      </span>
+      <input id="share-window-audio" type="checkbox" class="switch">
+    </label>
+    <button id="share-go" class="btn primary block" type="button">Share screen</button>
+  </div>
+
+  <div id="user-pop" class="pop user-pop" role="dialog" aria-labelledby="user-pop-name" hidden>
+    <div class="user-pop-head">
+      <span id="user-pop-avatar" class="avatar-dot"></span>
+      <strong id="user-pop-name"></strong>
+    </div>
+    <div class="slider-row">
+      <label for="user-pop-volume">Volume</label>
+      <output id="user-pop-value" for="user-pop-volume">100%</output>
+    </div>
+    <input id="user-pop-volume" class="slider" type="range" min="0" max="200" step="1">
+    <label class="switch-row">
+      <span>Mute for me</span>
+      <input id="user-pop-mute" type="checkbox" class="switch">
+    </label>
+  </div>
+
+  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h2 id="settings-title">Settings</h2>
+      <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings" data-icon="x"></button>
+    </div>
+    <label class="field">
+      <span class="field-label">Display name</span>
+      <input id="set-name" maxlength="32" spellcheck="false" autocomplete="nickname">
+    </label>
+    <label class="field">
+      <span class="field-label">Microphone</span>
+      <select id="set-mic" class="select"></select>
+    </label>
+    <div class="meter" aria-hidden="true"><span id="set-meter"></span></div>
+    <label id="set-speaker-field" class="field">
+      <span class="field-label">Speaker</span>
+      <select id="set-speaker" class="select"></select>
+    </label>
+    <div class="switches">
+      <label class="switch-row"><span>Noise suppression</span><input id="set-ns" type="checkbox" class="switch"></label>
+      <label class="switch-row"><span>Echo cancellation</span><input id="set-ec" type="checkbox" class="switch"></label>
+      <label class="switch-row"><span>Automatic gain</span><input id="set-agc" type="checkbox" class="switch"></label>
+    </div>
+    <p class="dialog-foot">Press <kbd>M</kbd> to mute and <kbd>D</kbd> to deafen.</p>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>
