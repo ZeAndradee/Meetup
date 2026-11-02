@@ -9,8 +9,8 @@ const CHIMES = {
 export class Mixer {
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
-    this.master = this.ctx.createGain();
-    this.master.connect(this.ctx.destination);
+    this.buses = { voice: this.ctx.createGain(), stream: this.ctx.createGain() };
+    for (const bus of Object.values(this.buses)) bus.connect(this.ctx.destination);
     this.nodes = new Map();
     this.buffer = new Float32Array(512);
   }
@@ -19,7 +19,7 @@ export class Mixer {
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
-  add(key, track, { volume = 1, output = true } = {}) {
+  add(key, track, { volume = 1, output = true, bus = 'voice' } = {}) {
     this.remove(key);
     if (!track) return;
     const stream = new MediaStream([track]);
@@ -40,7 +40,7 @@ export class Mixer {
       gain = this.ctx.createGain();
       gain.gain.value = volume;
       source.connect(gain);
-      gain.connect(this.master);
+      gain.connect(this.buses[bus] || this.buses.voice);
     }
     this.nodes.set(key, { element, source, analyser, gain });
   }
@@ -69,7 +69,7 @@ export class Mixer {
   }
 
   setDeafened(deafened) {
-    this.master.gain.setTargetAtTime(deafened ? 0 : 1, this.ctx.currentTime, 0.01);
+    this.buses.voice.gain.setTargetAtTime(deafened ? 0 : 1, this.ctx.currentTime, 0.01);
   }
 
   async setSink(deviceId) {

@@ -41,11 +41,13 @@ Set `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` and `MAX_PEERS` under the Wor
 ## Using it
 
 - **Share screen** goes live. Friends see a tile and click **Watch stream**. You only encode and upload for people who are actually watching.
-- The arrow next to the share button sets resolution, frame rate, bitrate, codec, what to sacrifice when bandwidth runs short, and whether to include audio. Changes apply while you are live.
+- The arrow next to the share button sets resolution, frame rate and whether to include audio. Its **Advanced** tab holds bitrate, codec and what to sacrifice when bandwidth runs short. Changes apply while you are live.
 - **Window audio only** (on by default): when you share a window, only that app's sound goes out, so friends hear the game but not your notifications, music or their own voices coming back. Turn it off to send your whole computer's sound with a window. It needs Chrome or Edge 141 or later; other browsers fall back to their usual audio options.
-- Click or right-click a friend to change their volume (0–200%) or mute them just for you. Settings are remembered per name.
-- Hover a stream for its volume, stream info (resolution, fps, bitrate, codec, loss), focus and full screen. Double-click a focused stream for full screen.
-- `M` mutes, `D` deafens, `F` toggles full screen on the focused stream, `Esc` goes back to the grid.
+- Click or right-click a friend to change their volume (0–600%) or mute them just for you. Settings are remembered per name.
+- Click a stream to focus it. Everyone else, and any other streams, move to a strip underneath. Hover the focused stream and use the arrow above that strip to hide or show it.
+- Hover a stream for its volume (0–600%) and full screen. Double-click a focused stream for full screen.
+- Right-click a stream for its volume, mute, stream info (resolution, fps, bitrate, codec, loss), focus, full screen and stop watching (or stop sharing, on your own stream).
+- `M` mutes, `D` deafens (silences voices but keeps stream audio), `F` toggles full screen on the focused stream, `Esc` goes back to the grid.
 
 ## Why the stream stays smooth
 
@@ -60,7 +62,7 @@ Set `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` and `MAX_PEERS` under the Wor
 - Use Chrome or Edge.
 - Run games in borderless windowed mode. Exclusive fullscreen can capture as black.
 - To include game sound, pick the game in the **Window** tab and turn on **Share window audio** in the picker. Only the game is heard. Sharing your **entire screen** with **Share system audio** also works, but sends every sound on your computer.
-- Open **Stream info** on your own stream: it shows capture fps, encoder (GPU or CPU) and each viewer's fps, bitrate and whether something is limiting it (CPU or bandwidth).
+- Right-click your own stream and turn on **Stream info**: it shows capture fps, encoder (GPU or CPU) and each viewer's fps, bitrate and whether something is limiting it (CPU or bandwidth).
 
 ## Limits
 

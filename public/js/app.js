@@ -75,6 +75,8 @@ const app = {
   pop: null,
   popTrigger: null,
   popPeer: null,
+  menuTile: null,
+  stripHidden: false,
   statsBusy: false,
   codecRender: 0,
   resizer: null,
@@ -95,7 +97,9 @@ const dom = {
   roomCode: $('#room-code'),
   copyLink: $('#copy-link'),
   conn: $('#conn'),
+  stageBox: $('#stage-box'),
   grid: $('#grid'),
+  stripToggle: $('#strip-toggle'),
   btnMic: $('#btn-mic'),
   btnDeafen: $('#btn-deafen'),
   btnShare: $('#btn-share'),
@@ -103,6 +107,7 @@ const dom = {
   btnSettings: $('#btn-settings'),
   btnLeave: $('#btn-leave'),
   sharePop: $('#share-pop'),
+  shareTabs: [...document.querySelectorAll('#share-pop [role="tab"]')],
   shareBitrate: $('#share-bitrate'),
   shareCodec: $('#share-codec'),
   codecHint: $('#codec-hint'),
@@ -116,6 +121,14 @@ const dom = {
   userPopValue: $('#user-pop-value'),
   userPopVolume: $('#user-pop-volume'),
   userPopMute: $('#user-pop-mute'),
+  streamMenu: $('#stream-menu'),
+  menuName: $('#stream-menu-name'),
+  menuAudio: $('#stream-menu-audio'),
+  menuVolume: $('#stream-menu-volume'),
+  menuValue: $('#stream-menu-value'),
+  menuMute: $('#stream-menu-mute'),
+  menuView: $('#stream-menu-view'),
+  menuStats: $('#stream-menu-stats'),
   settings: $('#settings'),
   settingsClose: $('#settings-close'),
   setName: $('#set-name'),
@@ -141,6 +154,7 @@ function init() {
   bindRoom();
   bindSharePop();
   bindUserPop();
+  bindStreamMenu();
   bindSettings();
   bindGlobal();
   showLobby(app.room ? 'join' : 'create');
@@ -190,6 +204,15 @@ function fillSlider(slider) {
   const min = Number(slider.min) || 0;
   const max = Number(slider.max) || 100;
   slider.style.setProperty('--p', `${((Number(slider.value) - min) / (max - min)) * 100}%`);
+}
+
+function sliderVolume(slider) {
+  const value = Number(slider.value);
+  if (Math.abs(value - 100) <= 6) {
+    slider.value = '100';
+    return 100;
+  }
+  return value;
 }
 
 function mbps(kbps) {
@@ -314,6 +337,7 @@ function showRoom() {
   dom.grid.replaceChildren();
   dom.grid.classList.remove('focus-mode');
   dom.grid.classList.toggle('show-stats', settings.showStats);
+  setStripHidden(false);
   app.selfTile = createUserTile('me', null);
   app.invite = createInviteTile();
   dom.grid.append(app.selfTile, app.invite);
@@ -468,7 +492,7 @@ function addPeer(info, initiator, announce) {
 function attachRemote(peer, rtc) {
   peer.remote = rtc.remote;
   app.mixer?.add(`${peer.id}:mic`, rtc.remote.mic, { volume: voiceGain(peer) });
-  app.mixer?.add(`${peer.id}:screen`, rtc.remote.audio, { volume: streamGain(peer) });
+  app.mixer?.add(`${peer.id}:screen`, rtc.remote.audio, { volume: streamGain(peer), bus: 'stream' });
   if (peer.watching) attachStream(peer);
 }
 
@@ -478,11 +502,8 @@ function removePeer(id, announce) {
   peer.rtc?.close();
   app.mixer?.remove(`${id}:mic`);
   app.mixer?.remove(`${id}:screen`);
-  if (document.fullscreenElement && document.fullscreenElement === peer.streamTile) {
-    document.exitFullscreen().catch(() => {});
-  }
   peer.tile?.remove();
-  peer.streamTile?.remove();
+  if (peer.streamTile) dropStreamTile(peer.streamTile);
   app.peers.delete(id);
   app.loud.delete(id);
   if (app.watchers.delete(id)) paintSelfStream();
@@ -613,16 +634,14 @@ function createStreamTile(key, self) {
     <div class="osd"></div>
     <div class="tag"><span class="live-dot"></span><span class="tag-name"></span><span class="tag-status"></span></div>
     <div class="hud">
-      ${self ? '' : '<div class="hud-vol"><button class="hud-btn" type="button" data-act="mute-stream"></button><input class="slider" type="range" min="0" max="200" step="1" aria-label="Stream volume"></div>'}
-      <button class="hud-btn" type="button" data-act="stats"></button>
-      <button class="hud-btn" type="button" data-act="focus"></button>
+      ${self ? '' : '<div class="hud-vol"><button class="hud-btn" type="button" data-act="mute-stream"></button><input class="slider" type="range" min="0" max="600" step="1" aria-label="Stream volume"></div>'}
       <button class="hud-btn" type="button" data-act="fullscreen"></button>
       <button class="hud-btn" type="button" data-act="stop"></button>
     </div>`;
   el.addEventListener('click', (event) => {
     const action = event.target.closest('[data-act]');
     if (action) {
-      hudAction(el, action.dataset.act);
+      streamAction(el, action.dataset.act);
       return;
     }
     if (event.target.closest('.cover')) {
@@ -637,23 +656,51 @@ function createStreamTile(key, self) {
     if (event.target.closest('.hud, .cover')) return;
     if (app.focus === key) toggleFullscreen(el);
   });
+  el.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    openStreamMenu(el, event);
+  });
   el.addEventListener('pointermove', () => pokeHud(el));
   el.addEventListener('pointerleave', () => el.classList.remove('hud-on'));
   const slider = el.querySelector('.hud .slider');
   slider?.addEventListener('input', () => {
     const peer = app.peers.get(ownerOf(key));
-    if (!peer) return;
-    peer.stream = Number(slider.value);
-    peer.streamMuted = false;
-    app.mixer?.setVolume(`${peer.id}:screen`, streamGain(peer));
-    rememberPerson(peer);
-    paintPeerStream(peer);
+    if (peer) setStreamVolume(peer, sliderVolume(slider));
   });
   paintHud(el);
   return el;
 }
 
-function setHudButton(tile, action, glyph, label, pressed) {
+function dropStreamTile(tile) {
+  if (app.menuTile === tile) closePop();
+  if (document.fullscreenElement === tile) document.exitFullscreen().catch(() => {});
+  tile.remove();
+}
+
+function setStreamVolume(peer, volume) {
+  peer.stream = volume;
+  peer.streamMuted = false;
+  app.mixer?.setVolume(`${peer.id}:screen`, streamGain(peer));
+  rememberPerson(peer);
+  paintPeerStream(peer);
+}
+
+function setStreamMuted(peer, muted) {
+  peer.streamMuted = muted;
+  if (!muted && peer.stream === 0) peer.stream = 100;
+  app.mixer?.setVolume(`${peer.id}:screen`, streamGain(peer));
+  paintPeerStream(peer);
+}
+
+function setShowStats(on) {
+  settings.showStats = on;
+  saveSettings(settings);
+  dom.grid.classList.toggle('show-stats', on);
+  if (on) tickStats();
+  else for (const tile of dom.grid.querySelectorAll('.tile.stream')) renderOsd(tile, []);
+}
+
+function setHudButton(tile, action, glyph, label) {
   const button = tile.querySelector(`[data-act="${action}"]`);
   if (!button) return;
   if (button.dataset.glyph !== glyph) {
@@ -662,33 +709,21 @@ function setHudButton(tile, action, glyph, label, pressed) {
   }
   button.dataset.tip = label;
   button.setAttribute('aria-label', label);
-  if (pressed !== undefined) button.setAttribute('aria-pressed', String(pressed));
 }
 
 function paintHud(tile) {
-  const key = tile.dataset.key;
-  const self = ownerOf(key) === 'me';
-  const focused = app.focus === key;
+  const self = ownerOf(tile.dataset.key) === 'me';
   const full = document.fullscreenElement === tile;
-  setHudButton(tile, 'stats', 'activity', settings.showStats ? 'Hide stream info' : 'Show stream info', settings.showStats);
-  setHudButton(tile, 'focus', focused ? 'shrink' : 'expand', focused ? 'Back to grid' : 'Focus');
   setHudButton(tile, 'fullscreen', full ? 'exitFullscreen' : 'fullscreen', full ? 'Exit full screen' : 'Full screen');
   setHudButton(tile, 'stop', 'x', self ? 'Stop sharing' : 'Stop watching');
 }
 
-function hudAction(tile, action) {
+function streamAction(tile, action) {
   const key = tile.dataset.key;
   const id = ownerOf(key);
   const peer = app.peers.get(id);
-  if (action === 'stats') {
-    settings.showStats = !settings.showStats;
-    saveSettings(settings);
-    dom.grid.classList.toggle('show-stats', settings.showStats);
-    for (const t of dom.grid.querySelectorAll('.tile.stream')) {
-      paintHud(t);
-      if (!settings.showStats) renderOsd(t, []);
-    }
-    if (settings.showStats) tickStats();
+  if (action === 'watch') {
+    watch(peer);
   } else if (action === 'focus') {
     setFocus(app.focus === key ? null : key);
   } else if (action === 'fullscreen') {
@@ -697,10 +732,7 @@ function hudAction(tile, action) {
     if (id === 'me') stopShare();
     else unwatch(peer);
   } else if (action === 'mute-stream' && peer) {
-    peer.streamMuted = !peer.streamMuted;
-    if (!peer.streamMuted && peer.stream === 0) peer.stream = 100;
-    app.mixer?.setVolume(`${peer.id}:screen`, streamGain(peer));
-    paintPeerStream(peer);
+    setStreamMuted(peer, !peer.streamMuted);
   }
 }
 
@@ -729,9 +761,8 @@ function syncStreamTile(peer) {
   }
   if (!peer.streamTile) return;
   if (peer.watching) unwatch(peer, false);
-  if (document.fullscreenElement === peer.streamTile) document.exitFullscreen().catch(() => {});
   if (app.focus === key) setFocus(null);
-  peer.streamTile.remove();
+  dropStreamTile(peer.streamTile);
   peer.streamTile = null;
 }
 
@@ -749,6 +780,7 @@ function paintPeerStream(peer) {
   fillSlider(slider);
   const silent = peer.streamMuted || peer.stream === 0;
   setHudButton(tile, 'mute-stream', silent ? 'volumeOff' : 'volume', silent ? 'Unmute stream' : 'Mute stream');
+  if (app.menuTile === tile) renderStreamMenu(tile);
 }
 
 function paintSelfStream() {
@@ -807,7 +839,13 @@ function setFocus(key) {
   app.focus = key;
   for (const tile of dom.grid.children) tile.classList.toggle('focused', !!key && tile.dataset.key === key);
   dom.grid.classList.toggle('focus-mode', !!key);
-  for (const tile of dom.grid.querySelectorAll('.tile.stream')) paintHud(tile);
+  layout();
+}
+
+function setStripHidden(hidden) {
+  app.stripHidden = hidden;
+  dom.grid.classList.toggle('strip-hidden', hidden);
+  setControl(dom.stripToggle, hidden ? 'chevronUp' : 'chevronDown', hidden ? 'Show participants' : 'Hide participants');
   layout();
 }
 
@@ -819,10 +857,12 @@ function layout() {
   const gap = 12;
   const width = grid.clientWidth;
   const height = grid.clientHeight;
+  dom.stripToggle.hidden = !app.focus || !tiles.length;
   if (app.focus) {
-    const strip = tiles.length ? Math.round(Math.min(120, Math.max(72, height * 0.17))) : 0;
-    grid.style.setProperty('--strip-h', `${strip}px`);
-    grid.style.setProperty('--strip-gap', tiles.length ? `${gap}px` : '0px');
+    const shown = tiles.length > 0 && !app.stripHidden;
+    const strip = shown ? Math.round(Math.min(120, Math.max(72, height * 0.17))) : 0;
+    dom.stageBox.style.setProperty('--strip-h', `${strip}px`);
+    dom.stageBox.style.setProperty('--strip-gap', shown ? `${gap}px` : '0px');
     return;
   }
   const count = Math.max(1, tiles.length);
@@ -885,8 +925,7 @@ function stopShare() {
     peer.rtc.sync();
   }
   if (app.selfStream) {
-    if (document.fullscreenElement === app.selfStream) document.exitFullscreen().catch(() => {});
-    app.selfStream.remove();
+    dropStreamTile(app.selfStream);
     app.selfStream = null;
   }
   if (app.focus === 'me:screen') setFocus(null);
@@ -1041,6 +1080,7 @@ function bindRoom() {
   dom.btnSettings.addEventListener('click', openSettings);
   dom.btnLeave.addEventListener('click', () => leave('left'));
   dom.copyLink.addEventListener('click', copyInvite);
+  dom.stripToggle.addEventListener('click', () => setStripHidden(!app.stripHidden));
 }
 
 function tickLevels() {
@@ -1134,15 +1174,18 @@ function openPop(pop, rect, trigger, placement = 'below') {
   pop.hidden = false;
   const box = pop.getBoundingClientRect();
   const margin = 8;
-  let left = rect.left + rect.width / 2 - box.width / 2;
+  const cursor = placement === 'cursor';
+  const space = cursor ? 0 : 8;
+  let left = cursor ? rect.left : rect.left + rect.width / 2 - box.width / 2;
+  if (cursor && left + box.width > innerWidth - margin) left -= box.width;
   left = Math.max(margin, Math.min(left, innerWidth - box.width - margin));
   pop.style.left = `${Math.round(left)}px`;
   if (placement === 'above') {
     pop.style.top = 'auto';
     pop.style.bottom = `${Math.round(Math.max(margin, innerHeight - rect.top + 12))}px`;
   } else {
-    let top = rect.bottom + 8;
-    if (top + box.height > innerHeight - margin) top = rect.top - box.height - 8;
+    let top = rect.bottom + space;
+    if (top + box.height > innerHeight - margin) top = rect.top - box.height - space;
     top = Math.max(margin, Math.min(top, innerHeight - box.height - margin));
     pop.style.bottom = 'auto';
     pop.style.top = `${Math.round(top)}px`;
@@ -1155,10 +1198,12 @@ function openPop(pop, rect, trigger, placement = 'below') {
 function closePop() {
   if (!app.pop) return;
   app.pop.hidden = true;
+  if (app.pop.parentElement !== document.body) document.body.append(app.pop);
   app.popTrigger?.setAttribute('aria-expanded', 'false');
   app.pop = null;
   app.popTrigger = null;
   app.popPeer = null;
+  app.menuTile = null;
 }
 
 function openSharePop() {
@@ -1217,7 +1262,27 @@ async function renderCodecs() {
     : `${label} encodes on your CPU. If your game stutters, lower the resolution or pick a hardware codec.`;
 }
 
+function setShareTab(name, focus = false) {
+  for (const tab of dom.shareTabs) {
+    const on = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+}
+
 function bindSharePop() {
+  for (const tab of dom.shareTabs) {
+    tab.addEventListener('click', () => setShareTab(tab.dataset.tab));
+    tab.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const count = dom.shareTabs.length;
+      const next = dom.shareTabs[(dom.shareTabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : count - 1)) % count];
+      setShareTab(next.dataset.tab, true);
+    });
+  }
   dom.sharePop.addEventListener('click', (event) => {
     const button = event.target.closest('.seg button');
     if (!button) return;
@@ -1284,7 +1349,7 @@ function bindUserPop() {
   dom.userPopVolume.addEventListener('input', () => {
     const peer = app.popPeer;
     if (!peer) return;
-    peer.voice = Number(dom.userPopVolume.value);
+    peer.voice = sliderVolume(dom.userPopVolume);
     fillSlider(dom.userPopVolume);
     dom.userPopValue.textContent = `${peer.voice}%`;
     applyVoice(peer);
@@ -1295,6 +1360,78 @@ function bindUserPop() {
     peer.localMute = dom.userPopMute.checked;
     applyVoice(peer);
   });
+}
+
+function openStreamMenu(tile, event) {
+  closePop();
+  const host = document.fullscreenElement === tile ? tile : document.body;
+  if (dom.streamMenu.parentElement !== host) host.append(dom.streamMenu);
+  renderStreamMenu(tile);
+  const pointer = event.clientX || event.clientY;
+  const rect = pointer ? new DOMRect(event.clientX, event.clientY, 0, 0) : tile.getBoundingClientRect();
+  openPop(dom.streamMenu, rect, null, pointer ? 'cursor' : 'below');
+  app.menuTile = tile;
+}
+
+function setMenuItem(name, glyph, label, visible) {
+  const item = dom.streamMenu.querySelector(`[data-item="${name}"]`);
+  item.hidden = !visible;
+  if (!visible || item.dataset.label === label) return;
+  item.innerHTML = `${icon(glyph)}<span class="menu-label">${label}</span>`;
+  item.dataset.label = label;
+}
+
+function renderStreamMenu(tile) {
+  const key = tile.dataset.key;
+  const self = ownerOf(key) === 'me';
+  const peer = self ? null : app.peers.get(ownerOf(key));
+  const watching = self || !!peer?.watching;
+  const focused = app.focus === key;
+  const full = document.fullscreenElement === tile;
+  dom.menuName.textContent = self ? 'Your screen' : `${displayName(peer)}’s stream`;
+  dom.menuAudio.hidden = !peer;
+  if (peer) {
+    dom.menuVolume.value = String(peer.stream);
+    fillSlider(dom.menuVolume);
+    dom.menuValue.textContent = `${peer.stream}%`;
+    dom.menuMute.checked = peer.streamMuted || peer.stream === 0;
+  }
+  dom.menuView.hidden = !watching;
+  dom.menuStats.checked = settings.showStats;
+  setMenuItem('focus', focused ? 'shrink' : 'expand', focused ? 'Back to grid' : 'Focus', !full);
+  setMenuItem('fullscreen', full ? 'exitFullscreen' : 'fullscreen', full ? 'Exit full screen' : 'Full screen', true);
+  setMenuItem('watch', 'play', 'Watch stream', !watching);
+  setMenuItem('stop', 'x', self ? 'Stop sharing' : 'Stop watching', watching);
+}
+
+function menuPeer() {
+  return app.menuTile ? app.peers.get(ownerOf(app.menuTile.dataset.key)) : null;
+}
+
+function bindStreamMenu() {
+  const menu = dom.streamMenu;
+  for (const type of ['click', 'dblclick', 'contextmenu']) {
+    menu.addEventListener(type, (event) => {
+      event.stopPropagation();
+      if (type === 'contextmenu') event.preventDefault();
+    });
+  }
+  menu.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-item]');
+    const tile = app.menuTile;
+    if (!item || !tile) return;
+    closePop();
+    streamAction(tile, item.dataset.item);
+  });
+  dom.menuVolume.addEventListener('input', () => {
+    const peer = menuPeer();
+    if (peer) setStreamVolume(peer, sliderVolume(dom.menuVolume));
+  });
+  dom.menuMute.addEventListener('change', () => {
+    const peer = menuPeer();
+    if (peer) setStreamMuted(peer, dom.menuMute.checked);
+  });
+  dom.menuStats.addEventListener('change', () => setShowStats(dom.menuStats.checked));
 }
 
 function openSettings() {
@@ -1432,6 +1569,7 @@ function bindGlobal() {
   );
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('fullscreenchange', () => {
+    if (app.pop === dom.streamMenu) closePop();
     for (const tile of dom.grid.querySelectorAll('.tile.stream')) paintHud(tile);
   });
   window.addEventListener('resize', closePop);

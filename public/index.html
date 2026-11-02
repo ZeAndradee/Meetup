@@ -42,11 +42,17 @@
         <span id="room-code"></span>
         <span class="chip-icon" data-icon="copy"></span>
       </button>
-      <span id="conn" class="conn" role="status" hidden>Reconnecting…</span>
+      <div class="topbar-end">
+        <span id="conn" class="conn" role="status" hidden>Reconnecting…</span>
+        <button id="btn-settings" class="top-btn" type="button" data-tip="Settings" aria-label="Settings" data-icon="settings"></button>
+      </div>
     </header>
 
     <section class="stage">
-      <div id="grid" class="grid"></div>
+      <div id="stage-box" class="stage-box">
+        <div id="grid" class="grid"></div>
+        <button id="strip-toggle" class="strip-toggle" type="button" hidden></button>
+      </div>
     </section>
 
     <footer class="dock">
@@ -56,59 +62,66 @@
         <button id="btn-share" class="ctl" type="button"></button>
         <button id="btn-share-opts" class="ctl ctl-caret" type="button" data-tip="Stream quality" aria-label="Stream quality" aria-haspopup="dialog" aria-expanded="false" data-icon="chevronUp"></button>
       </div>
-      <button id="btn-settings" class="ctl" type="button" data-tip="Settings" aria-label="Settings" data-icon="settings"></button>
       <button id="btn-leave" class="ctl ctl-leave" type="button" data-tip="Leave" aria-label="Leave room" data-icon="leave"></button>
     </footer>
   </div>
 
   <div id="share-pop" class="pop share-pop" role="dialog" aria-labelledby="share-pop-title" hidden>
     <h2 id="share-pop-title" class="pop-title">Stream quality</h2>
-    <div class="opt">
-      <span class="opt-label" id="lbl-res">Resolution</span>
-      <div class="seg" data-setting="resolution" role="radiogroup" aria-labelledby="lbl-res">
-        <button type="button" role="radio" data-value="720">720p</button>
-        <button type="button" role="radio" data-value="1080">1080p</button>
-        <button type="button" role="radio" data-value="1440">1440p</button>
-        <button type="button" role="radio" data-value="source">Source</button>
-      </div>
+    <div class="tabs" role="tablist" aria-label="Stream settings">
+      <button id="share-tab-basic" type="button" role="tab" data-tab="basic" aria-controls="share-panel-basic" aria-selected="true">Basic</button>
+      <button id="share-tab-advanced" type="button" role="tab" data-tab="advanced" aria-controls="share-panel-advanced" aria-selected="false" tabindex="-1">Advanced</button>
     </div>
-    <div class="opt">
-      <span class="opt-label" id="lbl-fps">Frame rate</span>
-      <div class="seg" data-setting="fps" role="radiogroup" aria-labelledby="lbl-fps">
-        <button type="button" role="radio" data-value="30">30 fps</button>
-        <button type="button" role="radio" data-value="60">60 fps</button>
+    <div id="share-panel-basic" class="tab-panel" role="tabpanel" aria-labelledby="share-tab-basic">
+      <div class="opt">
+        <span class="opt-label" id="lbl-res">Resolution</span>
+        <div class="seg" data-setting="resolution" role="radiogroup" aria-labelledby="lbl-res">
+          <button type="button" role="radio" data-value="720">720p</button>
+          <button type="button" role="radio" data-value="1080">1080p</button>
+          <button type="button" role="radio" data-value="1440">1440p</button>
+          <button type="button" role="radio" data-value="source">Source</button>
+        </div>
       </div>
-    </div>
-    <div class="opt">
-      <span class="opt-label" id="lbl-pri">When bandwidth runs short, lower</span>
-      <div class="seg" data-setting="priority" role="radiogroup" aria-labelledby="lbl-pri">
-        <button type="button" role="radio" data-value="quality">Image quality</button>
-        <button type="button" role="radio" data-value="resolution">Resolution</button>
-        <button type="button" role="radio" data-value="framerate">Frame rate</button>
+      <div class="opt">
+        <span class="opt-label" id="lbl-fps">Frame rate</span>
+        <div class="seg" data-setting="fps" role="radiogroup" aria-labelledby="lbl-fps">
+          <button type="button" role="radio" data-value="30">30 fps</button>
+          <button type="button" role="radio" data-value="60">60 fps</button>
+        </div>
       </div>
-    </div>
-    <div class="opt-pair">
-      <label class="opt">
-        <span class="opt-label">Bitrate</span>
-        <select id="share-bitrate" class="select"></select>
+      <label class="switch-row">
+        <span>Include audio</span>
+        <input id="share-audio" type="checkbox" class="switch">
       </label>
-      <label class="opt">
-        <span class="opt-label">Codec</span>
-        <select id="share-codec" class="select"></select>
+      <label class="switch-row">
+        <span class="switch-text">
+          <span>Window audio only</span>
+          <small id="share-window-hint"></small>
+        </span>
+        <input id="share-window-audio" type="checkbox" class="switch">
       </label>
     </div>
-    <p id="codec-hint" class="opt-hint"></p>
-    <label class="switch-row">
-      <span>Include audio</span>
-      <input id="share-audio" type="checkbox" class="switch">
-    </label>
-    <label class="switch-row">
-      <span class="switch-text">
-        <span>Window audio only</span>
-        <small id="share-window-hint"></small>
-      </span>
-      <input id="share-window-audio" type="checkbox" class="switch">
-    </label>
+    <div id="share-panel-advanced" class="tab-panel" role="tabpanel" aria-labelledby="share-tab-advanced" hidden>
+      <div class="opt">
+        <span class="opt-label" id="lbl-pri">When bandwidth runs short, lower</span>
+        <div class="seg" data-setting="priority" role="radiogroup" aria-labelledby="lbl-pri">
+          <button type="button" role="radio" data-value="quality">Image quality</button>
+          <button type="button" role="radio" data-value="resolution">Resolution</button>
+          <button type="button" role="radio" data-value="framerate">Frame rate</button>
+        </div>
+      </div>
+      <div class="opt-pair">
+        <label class="opt">
+          <span class="opt-label">Bitrate</span>
+          <select id="share-bitrate" class="select"></select>
+        </label>
+        <label class="opt">
+          <span class="opt-label">Codec</span>
+          <select id="share-codec" class="select"></select>
+        </label>
+      </div>
+      <p id="codec-hint" class="opt-hint"></p>
+    </div>
     <button id="share-go" class="btn primary block" type="button">Share screen</button>
   </div>
 
@@ -121,11 +134,45 @@
       <label for="user-pop-volume">Volume</label>
       <output id="user-pop-value" for="user-pop-volume">100%</output>
     </div>
-    <input id="user-pop-volume" class="slider" type="range" min="0" max="200" step="1">
+    <input id="user-pop-volume" class="slider" type="range" min="0" max="600" step="1">
     <label class="switch-row">
       <span>Mute for me</span>
       <input id="user-pop-mute" type="checkbox" class="switch">
     </label>
+  </div>
+
+  <div id="stream-menu" class="pop menu" role="dialog" aria-labelledby="stream-menu-name" hidden>
+    <div class="menu-head">
+      <span class="live-dot"></span>
+      <strong id="stream-menu-name"></strong>
+    </div>
+    <div id="stream-menu-audio" class="menu-group">
+      <div class="menu-volume">
+        <div class="slider-row">
+          <label for="stream-menu-volume">Stream volume</label>
+          <output id="stream-menu-value" for="stream-menu-volume">100%</output>
+        </div>
+        <input id="stream-menu-volume" class="slider" type="range" min="0" max="600" step="1">
+      </div>
+      <label class="menu-item">
+        <span data-icon="volumeOff"></span>
+        <span class="menu-label">Mute stream</span>
+        <input id="stream-menu-mute" type="checkbox" class="switch">
+      </label>
+    </div>
+    <div id="stream-menu-view" class="menu-group">
+      <label class="menu-item">
+        <span data-icon="activity"></span>
+        <span class="menu-label">Stream info</span>
+        <input id="stream-menu-stats" type="checkbox" class="switch">
+      </label>
+      <button class="menu-item" type="button" data-item="focus"></button>
+      <button class="menu-item" type="button" data-item="fullscreen"></button>
+    </div>
+    <div class="menu-group">
+      <button class="menu-item" type="button" data-item="watch"></button>
+      <button class="menu-item danger" type="button" data-item="stop"></button>
+    </div>
   </div>
 
   <dialog id="settings" class="dialog" aria-labelledby="settings-title">
