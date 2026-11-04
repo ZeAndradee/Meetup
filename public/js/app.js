@@ -82,6 +82,7 @@ const app = {
   menuTile: null,
   stripHidden: false,
   statsBusy: false,
+  switching: false,
   codecRender: 0,
   resizer: null,
   joining: false,
@@ -125,6 +126,7 @@ const dom = {
   shareWindowAudio: $('#share-window-audio'),
   shareWindowHint: $('#share-window-hint'),
   shareGo: $('#share-go'),
+  shareSwitch: $('#share-switch'),
   userPop: $('#user-pop'),
   userPopAvatar: $('#user-pop-avatar'),
   userPopName: $('#user-pop-name'),
@@ -679,6 +681,7 @@ function createStreamTile(key, self) {
     <div class="hud">
       ${self ? '' : '<div class="hud-vol"><button class="hud-btn" type="button" data-act="mute-stream"></button><input class="slider" type="range" min="0" max="600" step="1" data-i18n-aria="stream.volume"></div>'}
       <button class="hud-btn" type="button" data-act="fullscreen"></button>
+      ${self ? '<button class="hud-btn" type="button" data-act="switch"></button>' : ''}
       <button class="hud-btn" type="button" data-act="stop"></button>
     </div>`;
   translate(el);
@@ -759,6 +762,7 @@ function paintHud(tile) {
   const self = ownerOf(tile.dataset.key) === 'me';
   const full = document.fullscreenElement === tile;
   setHudButton(tile, 'fullscreen', full ? 'exitFullscreen' : 'fullscreen', t(full ? 'stream.exitFullscreen' : 'stream.fullscreen'));
+  setHudButton(tile, 'switch', 'swap', t('stream.switchSource'));
   setHudButton(tile, 'stop', 'x', t(self ? 'stream.stopSharing' : 'stream.stopWatching'));
 }
 
@@ -772,6 +776,8 @@ function streamAction(tile, action) {
     setFocus(app.focus === key ? null : key);
   } else if (action === 'fullscreen') {
     toggleFullscreen(tile);
+  } else if (action === 'switch') {
+    if (id === 'me') switchShare();
   } else if (action === 'stop') {
     if (id === 'me') stopShare();
     else unwatch(peer);
@@ -922,20 +928,16 @@ function layout() {
   grid.style.setProperty('--tile-h', `${Math.floor((w * 9) / 16)}px`);
 }
 
-async function startShare() {
-  if (local.screenVideo || !CAN_SHARE || !app.mixer) return;
-  closePop();
-  let stream;
+async function pickScreen() {
   try {
-    stream = await captureScreen(settings.quality);
+    return await captureScreen(settings.quality);
   } catch (err) {
     if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') toast(t('toast.shareFailed', { error: err.message }));
-    return;
+    return null;
   }
-  if (!app.mixer || local.screenVideo) {
-    stream.getTracks().forEach((t) => t.stop());
-    return;
-  }
+}
+
+function adoptScreen(stream) {
   const video = stream.getVideoTracks()[0];
   const audio = stream.getAudioTracks()[0] || null;
   video.contentHint = priorityOf(settings.quality).hint;
@@ -944,19 +946,54 @@ async function startShare() {
     if (local.screenVideo === video) stopShare();
   });
   Object.assign(local, { screenStream: stream, screenVideo: video, screenAudio: audio, shareAudio: settings.quality.audio });
+}
+
+function showPreview() {
+  const preview = app.selfStream?.querySelector('video');
+  if (!preview) return;
+  preview.srcObject = new MediaStream([local.screenVideo]);
+  preview.play().catch(() => {});
+}
+
+async function startShare() {
+  if (local.screenVideo || !CAN_SHARE || !app.mixer) return;
+  closePop();
+  const stream = await pickScreen();
+  if (!stream) return;
+  if (!app.mixer || local.screenVideo) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  adoptScreen(stream);
   app.selfStream = createStreamTile('me:screen', true);
   app.selfTile.after(app.selfStream);
-  const preview = app.selfStream.querySelector('video');
-  preview.srcObject = new MediaStream([video]);
-  preview.play().catch(() => {});
+  showPreview();
   paintSelfStream();
   broadcastState();
   renderDock();
   layout();
   app.mixer.chime('live');
-  if (settings.quality.audio && !audio) {
-    toast(t('toast.noShareAudio'));
+  if (settings.quality.audio && !local.screenAudio) toast(t('toast.noShareAudio'));
+}
+
+async function switchShare() {
+  if (!local.screenVideo) return startShare();
+  if (app.switching || !app.mixer) return;
+  closePop();
+  app.switching = true;
+  const stream = await pickScreen();
+  app.switching = false;
+  if (!stream) return;
+  if (!app.mixer || !local.screenVideo) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
   }
+  const previous = local.screenStream;
+  adoptScreen(stream);
+  showPreview();
+  await Promise.all([...app.watchers].map((id) => app.peers.get(id)?.rtc.sync()));
+  previous.getTracks().forEach((t) => t.stop());
+  if (settings.quality.audio && !local.screenAudio) toast(t('toast.noShareAudio'));
 }
 
 function stopShare() {
@@ -1160,6 +1197,7 @@ function renderDock() {
   dom.shareGo.textContent = shareLabel;
   dom.shareGo.classList.toggle('danger', sharing);
   dom.shareGo.classList.toggle('primary', !sharing);
+  dom.shareSwitch.hidden = !sharing;
 }
 
 function bindRoom() {
@@ -1402,6 +1440,7 @@ function bindSharePop() {
     settings.quality.windowAudio = dom.shareWindowAudio.checked;
     saveSettings(settings);
   });
+  dom.shareSwitch.addEventListener('click', switchShare);
   dom.shareGo.addEventListener('click', () => {
     if (local.screenVideo) {
       closePop();
@@ -1492,6 +1531,7 @@ function renderStreamMenu(tile) {
   dom.menuStats.checked = settings.showStats;
   setMenuItem('focus', focused ? 'shrink' : 'expand', t(focused ? 'stream.backToGrid' : 'stream.focus'), !full);
   setMenuItem('fullscreen', full ? 'exitFullscreen' : 'fullscreen', t(full ? 'stream.exitFullscreen' : 'stream.fullscreen'), true);
+  setMenuItem('switch', 'swap', t('stream.switchSource'), self);
   setMenuItem('watch', 'play', t('stream.watch'), !watching);
   setMenuItem('stop', 'x', t(self ? 'stream.stopSharing' : 'stream.stopWatching'), watching);
 }

@@ -125,7 +125,10 @@
       </div>
       <p id="codec-hint" class="opt-hint"></p>
     </div>
-    <button id="share-go" class="btn primary block" type="button">Share screen</button>
+    <div class="share-actions">
+      <button id="share-switch" class="btn subtle block" type="button" data-i18n="stream.switchSource" hidden>Change screen</button>
+      <button id="share-go" class="btn primary block" type="button">Share screen</button>
+    </div>
   </div>
 
   <div id="user-pop" class="pop user-pop" role="dialog" aria-labelledby="user-pop-name" hidden>
@@ -173,6 +176,7 @@
       <button class="menu-item" type="button" data-item="fullscreen"></button>
     </div>
     <div class="menu-group">
+      <button class="menu-item" type="button" data-item="switch"></button>
       <button class="menu-item" type="button" data-item="watch"></button>
       <button class="menu-item danger" type="button" data-item="stop"></button>
     </div>

@@ -232,6 +232,15 @@ button {
   background: var(--slate);
 }
 
+.btn.subtle {
+  background: var(--steel);
+  color: var(--frost);
+}
+
+.btn.subtle:hover {
+  background: var(--steel-hi);
+}
+
 .btn.sm {
   height: 34px;
   padding: 0 14px;
@@ -980,6 +989,12 @@ button {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .tabs {
