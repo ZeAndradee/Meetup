@@ -160,6 +160,13 @@ export const STRINGS = {
     'keys.deafen': 'Deafen',
     'keys.fullscreen': 'Full screen on the focused stream',
     'keys.grid': 'Back to the grid',
+
+    'news.title': 'What’s new',
+    'news.close': 'Close what’s new',
+    'news.new': 'New',
+    'news.better': 'Improved',
+    'news.fixed': 'Fixed',
+    'news.ok': 'Let’s go',
   },
 
   pt: {
@@ -323,6 +330,13 @@ export const STRINGS = {
     'keys.deafen': 'Desativar áudio',
     'keys.fullscreen': 'Tela cheia na transmissão em destaque',
     'keys.grid': 'Voltar à grade',
+
+    'news.title': 'Novidades',
+    'news.close': 'Fechar novidades',
+    'news.new': 'Chegou agora',
+    'news.better': 'Melhorias',
+    'news.fixed': 'Correções',
+    'news.ok': 'Bora',
   },
 
   es: {
@@ -486,5 +500,12 @@ export const STRINGS = {
     'keys.deafen': 'Ensordecer',
     'keys.fullscreen': 'Pantalla completa en la transmisión destacada',
     'keys.grid': 'Volver a la cuadrícula',
+
+    'news.title': 'Novedades',
+    'news.close': 'Cerrar novedades',
+    'news.new': 'Lo nuevo',
+    'news.better': 'Mejoras',
+    'news.fixed': 'Correcciones',
+    'news.ok': '¡Vamos!',
   },
 };

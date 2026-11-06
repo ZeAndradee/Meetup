@@ -17,14 +17,17 @@ import {
 import { readInbound, readOutbound } from './stats.js';
 import { loadPerson, loadSettings, savePerson, saveSettings } from './store.js';
 import { icon } from './icons.js';
-import { LANGUAGES, number, setLanguage, systemLanguage, t, translate } from './i18n.js';
+import { LANGUAGES, language, longDate, number, setLanguage, systemLanguage, t, translate } from './i18n.js';
+import { NEWS } from './news.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,47}$/;
 const SPEAK_LEVEL = 0.001;
 const SPEAK_HOLD = 280;
+const VIEWER_DOTS = 5;
 const CAN_SHARE = !!navigator.mediaDevices?.getDisplayMedia;
 const LIMITS = ['cpu', 'bandwidth', 'other'];
+const NEWS_SECTIONS = ['new', 'better', 'fixed'];
 const CONNECTION_LABEL = {
   new: 'conn.connecting',
   connecting: 'conn.connecting',
@@ -61,6 +64,7 @@ const local = {
 const app = {
   room: null,
   id: null,
+  token: null,
   signal: null,
   mixer: null,
   iceServers: [],
@@ -91,6 +95,7 @@ const app = {
   listened: null,
   echoing: null,
   testing: false,
+  tipTarget: null,
 };
 
 const dom = {
@@ -163,7 +168,14 @@ const dom = {
   setNsHint: $('#set-ns-hint'),
   setEc: $('#set-ec'),
   setAgc: $('#set-agc'),
+  news: $('#news'),
+  newsDate: $('#news-date'),
+  newsIntro: $('#news-intro'),
+  newsList: $('#news-list'),
+  newsClose: $('#news-close'),
+  newsOk: $('#news-ok'),
   toasts: $('#toasts'),
+  tip: $('#tip'),
 };
 
 function init() {
@@ -182,6 +194,7 @@ function init() {
   bindUserPop();
   bindStreamMenu();
   bindSettings();
+  bindNews();
   bindGlobal();
   showLobby(app.room ? 'join' : 'create');
 }
@@ -354,6 +367,7 @@ async function join() {
   app.mixer.setOutputVolume(settings.outputVolume / 100);
   if (settings.speakerId) app.mixer.setSink(settings.speakerId);
   app.id = randomHex(12);
+  app.token = randomHex(16);
   app.muted = settings.micMuted;
   app.deafened = false;
   app.micBlocked = false;
@@ -365,6 +379,7 @@ async function join() {
     app.joining = false;
   }
   showRoom();
+  openNews();
   openMic();
   app.signal = new Signal(wsUrl(), {
     onOpen: onSignalOpen,
@@ -395,7 +410,9 @@ function showRoom() {
 
 function leave(mode, extra) {
   closePop();
+  hideTip();
   if (dom.settings.open) dom.settings.close();
+  if (dom.news.open) dom.news.close();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (app.signal) {
     app.signal.sendNow({ t: 'leave' });
@@ -434,6 +451,7 @@ function myState() {
     deafened: app.deafened,
     sharing: !!local.screenVideo,
     codec: local.codec,
+    viewers: local.screenVideo ? [...app.watchers] : [],
   };
 }
 
@@ -447,7 +465,7 @@ function setConnected(ok) {
 }
 
 function onSignalOpen() {
-  app.signal.sendNow({ t: 'join', room: app.room, id: app.id, state: myState() });
+  app.signal.sendNow({ t: 'join', room: app.room, id: app.id, token: app.token, state: myState() });
 }
 
 function onSignalMessage(msg) {
@@ -472,25 +490,67 @@ function onSignalMessage(msg) {
       onSignal(msg.from, msg.data);
       break;
     case 'error':
-      if (msg.code === 'room-full') leave('full', { max: msg.max });
-      else toast(t('toast.badRoom'));
+      if (msg.code === 'room-full') {
+        leave('full', { max: msg.max });
+      } else {
+        leave('left');
+        toast(t('toast.badRoom'));
+      }
       break;
   }
 }
 
 function onJoined(msg) {
-  for (const id of [...app.peers.keys()]) removePeer(id, false);
+  const peers = msg.peers || [];
+  const present = new Set(peers.map((peer) => peer.id));
+  for (const id of [...app.peers.keys()]) if (!present.has(id)) removePeer(id, false);
+  const watched = app.watchers.size > 0;
   app.watchers.clear();
   app.signal.ready(false);
-  for (const peer of msg.peers || []) addPeer(peer, true, false);
+  for (const peer of peers) addPeer(peer, true, false);
   setConnected(true);
-  paintSelfStream();
+  if (watched) broadcastState();
+  paintStreams();
+  layout();
+}
+
+function connectPeer(peer, initiator) {
+  peer.rtc = new Peer({
+    id: peer.id,
+    initiator,
+    iceServers: app.iceServers,
+    local,
+    remoteCodec: peer.state.codec,
+    send: (data) => app.signal?.send({ t: 'signal', to: peer.id, data }),
+    onBound: (rtc) => attachRemote(peer, rtc),
+    onState: (connection) => {
+      peer.conn = connection;
+      paintPeer(peer);
+    },
+  });
+}
+
+function reconnectPeer(peer, state, initiator) {
+  peer.rtc?.close();
+  Object.assign(peer, { state, conn: 'new', remote: null, inPrev: null, outPrev: null });
+  if (app.watchers.delete(peer.id)) {
+    paintSelfStream();
+    broadcastState();
+  }
+  connectPeer(peer, initiator);
+  paintPeer(peer);
+  syncStreamTile(peer);
+  if (peer.watching && peer.streamTile) {
+    peer.streamTile.classList.add('is-loading');
+    app.signal?.send({ t: 'signal', to: peer.id, data: { type: 'watch', on: true } });
+  }
   layout();
 }
 
 function addPeer(info, initiator, announce) {
-  if (app.peers.has(info.id)) removePeer(info.id, false);
   const state = info.state || {};
+  const existing = app.peers.get(info.id);
+  if (existing) return reconnectPeer(existing, state, initiator);
   const prefs = loadPerson(state.name);
   const peer = {
     id: info.id,
@@ -512,19 +572,7 @@ function addPeer(info, initiator, announce) {
   peer.tile = createUserTile(peer.id, peer);
   app.invite.before(peer.tile);
   paintPeer(peer);
-  peer.rtc = new Peer({
-    id: peer.id,
-    initiator,
-    iceServers: app.iceServers,
-    local,
-    remoteCodec: state.codec,
-    send: (data) => app.signal?.send({ t: 'signal', to: peer.id, data }),
-    onBound: (rtc) => attachRemote(peer, rtc),
-    onState: (connection) => {
-      peer.conn = connection;
-      paintPeer(peer);
-    },
-  });
+  connectPeer(peer, initiator);
   syncStreamTile(peer);
   if (announce) {
     toast(t('toast.joined', { name: displayName(peer) }));
@@ -550,7 +598,8 @@ function removePeer(id, announce) {
   if (peer.streamTile) dropStreamTile(peer.streamTile);
   app.peers.delete(id);
   app.loud.delete(id);
-  if (app.watchers.delete(id)) paintSelfStream();
+  if (app.watchers.delete(id)) broadcastState();
+  paintStreams();
   if (app.popPeer === peer) closePop();
   if (app.focus && ownerOf(app.focus) === id) setFocus(null);
   if (announce) {
@@ -572,6 +621,7 @@ function onPeerState(id, state) {
   }
   paintPeer(peer);
   syncStreamTile(peer);
+  if (state.name !== before.name) paintStreams();
   layout();
 }
 
@@ -584,12 +634,14 @@ function onSignal(from, data) {
 
 function setWatcher(peer, on) {
   const live = on && !!local.screenVideo;
+  const changed = live !== app.watchers.has(peer.id);
   if (live) app.watchers.add(peer.id);
   else app.watchers.delete(peer.id);
   peer.rtc.watching = live;
   peer.outPrev = null;
   peer.rtc.sync();
   paintSelfStream();
+  if (changed) broadcastState();
 }
 
 function createUserTile(key, peer) {
@@ -677,11 +729,10 @@ function createStreamTile(key, self) {
     ${self ? '' : '<button class="cover" type="button"><span class="live" data-i18n="stream.live"></span><span class="cover-name"></span><span class="btn primary sm" data-i18n="stream.watch"></span></button>'}
     <div class="loading"><span class="spinner"></span></div>
     <div class="osd"></div>
-    <div class="tag"><span class="live-dot"></span><span class="tag-name"></span><span class="tag-status"></span></div>
+    <div class="tag"><span class="live-dot"></span><span class="tag-name"></span><span class="tag-status"></span><span class="viewers" role="group"></span></div>
     <div class="hud">
       ${self ? '' : '<div class="hud-vol"><button class="hud-btn" type="button" data-act="mute-stream"></button><input class="slider" type="range" min="0" max="600" step="1" data-i18n-aria="stream.volume"></div>'}
       <button class="hud-btn" type="button" data-act="fullscreen"></button>
-      ${self ? '<button class="hud-btn" type="button" data-act="switch"></button>' : ''}
       <button class="hud-btn" type="button" data-act="stop"></button>
     </div>`;
   translate(el);
@@ -720,6 +771,7 @@ function createStreamTile(key, self) {
 
 function dropStreamTile(tile) {
   if (app.menuTile === tile) closePop();
+  if (tile.contains(app.tipTarget)) hideTip();
   if (document.fullscreenElement === tile) document.exitFullscreen().catch(() => {});
   tile.remove();
 }
@@ -762,7 +814,6 @@ function paintHud(tile) {
   const self = ownerOf(tile.dataset.key) === 'me';
   const full = document.fullscreenElement === tile;
   setHudButton(tile, 'fullscreen', full ? 'exitFullscreen' : 'fullscreen', t(full ? 'stream.exitFullscreen' : 'stream.fullscreen'));
-  setHudButton(tile, 'switch', 'swap', t('stream.switchSource'));
   setHudButton(tile, 'stop', 'x', t(self ? 'stream.stopSharing' : 'stream.stopWatching'));
 }
 
@@ -790,7 +841,7 @@ function pokeHud(tile) {
   tile.classList.add('hud-on');
   clearTimeout(tile.hudTimer);
   tile.hudTimer = setTimeout(() => {
-    if (!tile.querySelector('.hud')?.matches(':hover')) tile.classList.remove('hud-on');
+    if (!tile.querySelector('.hud:hover, .tag:hover')) tile.classList.remove('hud-on');
   }, 2200);
 }
 
@@ -830,6 +881,7 @@ function paintPeerStream(peer) {
   fillSlider(slider);
   const silent = peer.streamMuted || peer.stream === 0;
   setHudButton(tile, 'mute-stream', silent ? 'volumeOff' : 'volume', t(silent ? 'stream.unmute' : 'stream.mute'));
+  paintViewers(tile, peerViewers(peer));
   if (app.menuTile === tile) renderStreamMenu(tile);
 }
 
@@ -838,8 +890,96 @@ function paintSelfStream() {
   if (!tile) return;
   tile.style.setProperty('--hue', hue(settings.name));
   tile.querySelector('.tag-name').textContent = t('stream.yours');
-  const count = app.watchers.size;
-  tile.querySelector('.tag-status').textContent = count ? t('stream.watching', { count }) : t('stream.noViewers');
+  const viewers = viewerList(app.watchers);
+  tile.querySelector('.tag-status').textContent = viewers.length ? '' : t('stream.noViewers');
+  paintViewers(tile, viewers);
+}
+
+function paintStreams() {
+  paintSelfStream();
+  for (const peer of app.peers.values()) paintPeerStream(peer);
+}
+
+function viewerList(ids) {
+  const list = [];
+  for (const id of new Set(ids)) {
+    if (id === app.id) {
+      list.push({ key: 'me', name: settings.name, label: t('peer.you', { name: settings.name }) });
+      continue;
+    }
+    const peer = app.peers.get(id);
+    if (peer) list.push({ key: id, name: displayName(peer), label: displayName(peer) });
+  }
+  return list;
+}
+
+function peerViewers(peer) {
+  const others = (peer.state.viewers || []).filter((id) => id !== app.id);
+  return viewerList(peer.watching ? [app.id, ...others] : others);
+}
+
+function paintViewers(tile, viewers) {
+  const box = tile.querySelector('.viewers');
+  const fit = viewers.length > VIEWER_DOTS ? VIEWER_DOTS - 1 : viewers.length;
+  const dots = viewers.slice(0, fit);
+  const rest = viewers.slice(fit);
+  if (rest.length) dots.push({ key: 'more', label: rest.map((v) => v.label).join(', '), text: `+${rest.length}` });
+  tile.classList.toggle('has-viewers', viewers.length > 0);
+  box.setAttribute('aria-label', t('stream.watching', { count: viewers.length }));
+  const signature = JSON.stringify(dots.map((v) => [v.key, v.label]));
+  if (box.dataset.signature === signature) return;
+  box.dataset.signature = signature;
+  const hovered = box.contains(app.tipTarget) ? app.tipTarget.dataset.peer : null;
+  box.replaceChildren(...dots.map(createViewer));
+  if (!hovered) return;
+  const again = [...box.children].find((el) => el.dataset.peer === hovered);
+  if (again) showTip(again);
+  else hideTip();
+}
+
+function createViewer({ key, name, label, text }) {
+  const el = document.createElement('span');
+  el.className = key === 'more' ? 'viewer more' : 'viewer';
+  el.dataset.peer = key;
+  el.dataset.label = label;
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', label);
+  if (name != null) el.style.setProperty('--hue', hue(name));
+  el.textContent = text ?? initial(name);
+  return el;
+}
+
+function showTip(target) {
+  const tip = dom.tip;
+  const host = document.fullscreenElement?.contains(target) ? document.fullscreenElement : document.body;
+  if (tip.parentElement !== host) host.append(tip);
+  tip.textContent = target.dataset.label;
+  tip.hidden = false;
+  app.tipTarget = target;
+  placeTip();
+}
+
+function placeTip() {
+  const target = app.tipTarget;
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  if (!target.isConnected || !rect.width) {
+    hideTip();
+    return;
+  }
+  const tip = dom.tip;
+  const margin = 8;
+  const width = tip.offsetWidth;
+  const center = rect.left + rect.width / 2;
+  const left = Math.round(Math.max(margin, Math.min(center - width / 2, innerWidth - width - margin)));
+  tip.style.left = `${left}px`;
+  tip.style.top = `${Math.round(rect.bottom + 10)}px`;
+  tip.style.setProperty('--arrow', `${Math.round(Math.max(12, Math.min(center - left, width - 12)))}px`);
+}
+
+function hideTip() {
+  dom.tip.hidden = true;
+  app.tipTarget = null;
 }
 
 function watch(peer) {
@@ -913,6 +1053,7 @@ function layout() {
     const strip = shown ? Math.round(Math.min(120, Math.max(72, height * 0.17))) : 0;
     dom.stageBox.style.setProperty('--strip-h', `${strip}px`);
     dom.stageBox.style.setProperty('--strip-gap', shown ? `${gap}px` : '0px');
+    placeTip();
     return;
   }
   const count = Math.max(1, tiles.length);
@@ -926,6 +1067,7 @@ function layout() {
   const w = Math.floor(Math.max(120, Math.min(best, 880)));
   grid.style.setProperty('--tile-w', `${w}px`);
   grid.style.setProperty('--tile-h', `${Math.floor((w * 9) / 16)}px`);
+  placeTip();
 }
 
 async function pickScreen() {
@@ -1209,6 +1351,15 @@ function bindRoom() {
   dom.btnLeave.addEventListener('click', () => leave('left'));
   dom.copyLink.addEventListener('click', copyInvite);
   dom.stripToggle.addEventListener('click', () => setStripHidden(!app.stripHidden));
+  dom.grid.addEventListener('pointerover', (event) => {
+    const dot = event.target.closest('.viewer');
+    if (dot && dot !== app.tipTarget) showTip(dot);
+  });
+  dom.grid.addEventListener('pointerout', (event) => {
+    const dot = event.target.closest('.viewer');
+    if (dot && dot === app.tipTarget && !dot.contains(event.relatedTarget)) hideTip();
+  });
+  dom.grid.addEventListener('scroll', hideTip);
 }
 
 function tickLevels() {
@@ -1220,12 +1371,17 @@ function tickLevels() {
     const level = app.mixer.peak(`${peer.id}:mic`);
     markSpeaking(peer.tile, peer.id, peer.state.muted ? 0 : level, now);
   }
+  for (const dot of dom.grid.querySelectorAll('.viewer')) dot.classList.toggle('speaking', isSpeaking(dot.dataset.peer, now));
 }
 
 function markSpeaking(tile, key, level, now) {
   if (!tile) return;
   if (level > SPEAK_LEVEL) app.loud.set(key, now);
-  tile.classList.toggle('speaking', now - (app.loud.get(key) ?? -Infinity) < SPEAK_HOLD);
+  tile.classList.toggle('speaking', isSpeaking(key, now));
+}
+
+function isSpeaking(key, now) {
+  return now - (app.loud.get(key) ?? -Infinity) < SPEAK_HOLD;
 }
 
 async function tickStats() {
@@ -1686,12 +1842,7 @@ function bindSettings() {
     syncVoicePanel();
   });
   bindTabs(dom.setTabs, setSettingsTab);
-  dom.settings.addEventListener('click', (event) => {
-    const box = dom.settings.getBoundingClientRect();
-    const outside =
-      event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-    if (outside && event.target === dom.settings) dom.settings.close();
-  });
+  closeOnBackdrop(dom.settings);
   dom.setName.addEventListener('change', () => {
     const name = dom.setName.value.trim();
     if (!name) {
@@ -1701,7 +1852,7 @@ function bindSettings() {
     settings.name = name;
     dom.name.value = name;
     saveSettings(settings);
-    paintSelfStream();
+    paintStreams();
     broadcastState();
   });
   dom.setLanguage.addEventListener('change', () => {
@@ -1785,9 +1936,60 @@ function renderLanguageSettings() {
   dom.setLanguage.value = settings.language;
 }
 
+function closeOnBackdrop(dialog) {
+  dialog.addEventListener('click', (event) => {
+    const box = dialog.getBoundingClientRect();
+    const outside =
+      event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    if (outside && event.target === dialog) dialog.close();
+  });
+}
+
+function openNews() {
+  renderNews();
+  dom.news.showModal();
+}
+
+function renderNews() {
+  const notes = NEWS.notes[language()] ?? NEWS.notes.en;
+  dom.newsDate.dateTime = NEWS.id;
+  dom.newsDate.textContent = longDate(new Date(`${NEWS.id}T12:00:00`));
+  dom.newsIntro.textContent = notes.intro;
+  const sections = NEWS_SECTIONS.filter((kind) => notes.sections[kind]?.length);
+  dom.newsList.replaceChildren(...sections.map((kind) => createNewsSection(kind, notes.sections[kind])));
+}
+
+function createNewsSection(kind, items) {
+  const section = document.createElement('section');
+  section.className = `news-section ${kind}`;
+  const head = document.createElement('h3');
+  head.textContent = t(`news.${kind}`);
+  const list = document.createElement('ul');
+  for (const { title, text } of items) {
+    const item = document.createElement('li');
+    const lead = document.createElement('strong');
+    lead.textContent = title;
+    item.append(lead, ' ', text);
+    list.append(item);
+  }
+  section.append(head, list);
+  return section;
+}
+
+function bindNews() {
+  dom.newsClose.addEventListener('click', () => dom.news.close());
+  dom.newsOk.addEventListener('click', () => dom.news.close());
+  closeOnBackdrop(dom.news);
+  dom.news.addEventListener('close', () => {
+    settings.news = NEWS.id;
+    saveSettings(settings);
+  });
+}
+
 function applyLanguage() {
   setLanguage(settings.language);
   translate();
+  if (dom.news.open) renderNews();
   if (dom.room.hidden) {
     paintLobby();
     return;
@@ -1857,7 +2059,7 @@ function onKeyDown(event) {
     closePop();
     return;
   }
-  if (event.repeat || dom.room.hidden || dom.settings.open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.repeat || dom.room.hidden || dom.settings.open || dom.news.open || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
   const key = event.key.toLowerCase();
   if (key === 'm') toggleMute();
@@ -1883,6 +2085,7 @@ function bindGlobal() {
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('fullscreenchange', () => {
     if (app.pop === dom.streamMenu) closePop();
+    hideTip();
     for (const tile of dom.grid.querySelectorAll('.tile.stream')) paintHud(tile);
   });
   window.addEventListener('resize', closePop);

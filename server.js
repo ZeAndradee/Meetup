@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { Backlog, JOIN_TIMEOUT_MS, Limiter, MAX_MESSAGE_BYTES, TOKEN_RE, sameToken } from './shared/protocol.js';
 
 const ROOT = fileURLToPath(new URL('./public/', import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -18,6 +20,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm',
@@ -80,35 +83,51 @@ function serveStatic(pathname, res) {
     'Cache-Control': 'no-cache',
     'X-Content-Type-Options': 'nosniff',
   });
-  createReadStream(file).pipe(res);
+  pipeline(createReadStream(file), res, () => {});
 }
 
 const rooms = new Map();
 
 const server = createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   if (url.pathname === '/config') return sendJson(res, { iceServers: iceServers() });
   if (url.pathname === '/healthz') return sendJson(res, { ok: true, rooms: rooms.size });
   serveStatic(url.pathname, res);
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 512 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
+
+function transmit(ws, text) {
+  if (ws && ws.readyState === 1) ws.send(text);
+}
 
 function raw(ws, msg) {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+  transmit(ws, JSON.stringify(msg));
+}
+
+function reject(ws, msg) {
+  raw(ws, msg);
+  ws.close(1008);
+}
+
+function deliver(client, text) {
+  if (client.ws && client.ws.readyState === 1) client.ws.send(text);
+  else if (client.leaveTimer) client.queue.push(text);
 }
 
 function send(client, msg) {
-  if (client.ws && client.ws.readyState === 1) {
-    client.ws.send(JSON.stringify(msg));
-  } else if (client.leaveTimer) {
-    client.queue.push(msg);
-    if (client.queue.length > 1000) client.queue.shift();
-  }
+  deliver(client, JSON.stringify(msg));
 }
 
 function broadcast(room, msg, exceptId) {
-  for (const client of room.values()) if (client.id !== exceptId) send(client, msg);
+  const text = JSON.stringify(msg);
+  for (const client of room.values()) if (client.id !== exceptId) deliver(client, text);
 }
 
 function cleanState(input) {
@@ -119,6 +138,7 @@ function cleanState(input) {
     deafened: !!s.deafened,
     sharing: !!s.sharing,
     codec: typeof s.codec === 'string' ? s.codec.slice(0, 32) : null,
+    viewers: Array.isArray(s.viewers) ? s.viewers.filter((v) => typeof v === 'string' && ID_RE.test(v)).slice(0, MAX_PEERS) : [],
   };
 }
 
@@ -127,32 +147,37 @@ const info = (client) => ({ id: client.id, state: client.state });
 function joinRoom(ws, msg) {
   const roomId = typeof msg.room === 'string' ? msg.room.toLowerCase() : '';
   const id = typeof msg.id === 'string' ? msg.id : '';
-  if (!ROOM_RE.test(roomId) || !ID_RE.test(id)) {
-    raw(ws, { t: 'error', code: 'bad-request' });
+  const token = typeof msg.token === 'string' ? msg.token : '';
+  if (!ROOM_RE.test(roomId) || !ID_RE.test(id) || (token && !TOKEN_RE.test(token))) {
+    reject(ws, { t: 'error', code: 'bad-request' });
     return null;
   }
   let room = rooms.get(roomId);
   const existing = room?.get(id);
   if (existing) {
+    if (!sameToken(existing.token, token)) {
+      reject(ws, { t: 'error', code: 'bad-request' });
+      return null;
+    }
     clearTimeout(existing.leaveTimer);
     existing.leaveTimer = null;
     if (existing.ws && existing.ws !== ws) existing.ws.terminate();
     existing.ws = ws;
     existing.state = cleanState(msg.state);
     raw(ws, { t: 'resumed' });
-    for (const queued of existing.queue.splice(0)) raw(ws, queued);
+    for (const text of existing.queue.drain()) transmit(ws, text);
     broadcast(room, { t: 'state', id, state: existing.state }, id);
     return existing;
   }
   if (room && room.size >= MAX_PEERS) {
-    raw(ws, { t: 'error', code: 'room-full', max: MAX_PEERS });
+    reject(ws, { t: 'error', code: 'room-full', max: MAX_PEERS });
     return null;
   }
   if (!room) {
     room = new Map();
     rooms.set(roomId, room);
   }
-  const client = { id, room: roomId, ws, state: cleanState(msg.state), queue: [], leaveTimer: null };
+  const client = { id, token, room: roomId, ws, state: cleanState(msg.state), queue: new Backlog(), leaveTimer: null };
   broadcast(room, { t: 'peer-joined', peer: info(client) });
   room.set(id, client);
   raw(ws, { t: 'joined', id, peers: [...room.values()].filter((c) => c !== client).map(info) });
@@ -176,11 +201,21 @@ function suspend(client) {
 
 wss.on('connection', (ws) => {
   ws.isAlive = true;
+  ws.on('error', () => ws.terminate());
   ws.on('pong', () => {
     ws.isAlive = true;
   });
+  const limiter = new Limiter();
   let client = null;
+  const joinTimer = setTimeout(() => {
+    if (!client) ws.close(1008);
+  }, JOIN_TIMEOUT_MS);
   ws.on('message', (data) => {
+    if (ws.readyState !== 1) return;
+    if (!limiter.allow(data.length)) {
+      ws.close(1008);
+      return;
+    }
     let msg;
     try {
       msg = JSON.parse(data);
@@ -190,6 +225,7 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'join') {
       if (!client) client = joinRoom(ws, msg);
+      if (client) clearTimeout(joinTimer);
       return;
     }
     if (!client || client.ws !== ws) return;
@@ -204,9 +240,11 @@ wss.on('connection', (ws) => {
     } else if (msg.t === 'leave') {
       remove(client);
       client = null;
+      ws.close(1000);
     }
   });
   ws.on('close', () => {
+    clearTimeout(joinTimer);
     if (client && client.ws === ws) suspend(client);
   });
 });

@@ -22,6 +22,10 @@ export function setLanguage(choice) {
   return current;
 }
 
+export function language() {
+  return current;
+}
+
 export function t(key, vars) {
   const text = STRINGS[current][key] ?? STRINGS.en[key] ?? key;
   return vars ? text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match)) : text;
@@ -29,6 +33,10 @@ export function t(key, vars) {
 
 export function number(value, max = 0, min = max) {
   return new Intl.NumberFormat(TAGS[current], { minimumFractionDigits: min, maximumFractionDigits: max }).format(value);
+}
+
+export function longDate(value) {
+  return new Intl.DateTimeFormat(TAGS[current], { dateStyle: 'long' }).format(value);
 }
 
 export function translate(root = document) {

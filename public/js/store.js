@@ -15,6 +15,7 @@ const DEFAULTS = {
   autoSensitivity: true,
   sensitivity: -50,
   showStats: false,
+  news: '',
   quality: {
     resolution: '1080',
     fps: 60,
@@ -71,6 +72,7 @@ export function loadSettings() {
   result.autoSensitivity = result.autoSensitivity !== false;
   result.micMuted = result.micMuted !== false;
   if (!LANGUAGE_CHOICES.includes(result.language)) result.language = DEFAULTS.language;
+  if (typeof result.news !== 'string') result.news = DEFAULTS.news;
   return result;
 }
 

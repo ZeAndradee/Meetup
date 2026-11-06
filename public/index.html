@@ -299,6 +299,27 @@
     </div>
   </dialog>
 
+  <dialog id="news" class="dialog news" aria-labelledby="news-title">
+    <div class="news-body">
+      <div class="news-stage">
+        <img class="news-shot" src="/img/news-2026-11-06.webp" width="735" height="466" alt="" decoding="async">
+        <button id="news-close" class="icon-btn news-close" type="button" aria-label="Close what’s new" data-i18n-aria="news.close" data-icon="x"></button>
+      </div>
+      <div class="news-text">
+        <header class="news-head">
+          <h2 id="news-title" data-i18n="news.title">What’s new</h2>
+          <time id="news-date" class="news-date"></time>
+        </header>
+        <p id="news-intro" class="news-intro"></p>
+        <div id="news-list" class="news-list"></div>
+      </div>
+    </div>
+    <footer class="news-foot">
+      <button id="news-ok" class="btn primary block" type="button" autofocus data-i18n="news.ok">Let’s go</button>
+    </footer>
+  </dialog>
+
+  <div id="tip" class="tip" role="tooltip" hidden></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 </body>
 </html>
