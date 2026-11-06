@@ -1946,6 +1946,7 @@ function closeOnBackdrop(dialog) {
 }
 
 function openNews() {
+  if (settings.news === NEWS.id) return;
   renderNews();
   dom.news.showModal();
 }
