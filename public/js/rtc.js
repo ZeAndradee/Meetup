@@ -30,6 +30,7 @@ export class Peer {
     this.onBound = onBound;
     this.onState = onState;
     this.watching = false;
+    this.reduced = false;
     this.makingOffer = false;
     this.ignoreOffer = false;
     this.wantOffer = false;
@@ -111,12 +112,12 @@ export class Peer {
     const sender = this.tx.video.sender;
     const params = sender.getParameters();
     if (!params.encodings?.length) return;
-    const target = this.local.encoding();
+    const target = this.local.encoding(this);
     const encoding = params.encodings[0];
     encoding.active = true;
     encoding.maxBitrate = target.maxBitrate;
     encoding.maxFramerate = target.maxFramerate;
-    encoding.scaleResolutionDownBy = 1;
+    encoding.scaleResolutionDownBy = target.scale;
     encoding.priority = 'high';
     encoding.networkPriority = 'high';
     params.degradationPreference = target.degradation;
@@ -129,7 +130,7 @@ export class Peer {
         active: true,
         maxBitrate: target.maxBitrate,
         maxFramerate: target.maxFramerate,
-        scaleResolutionDownBy: 1,
+        scaleResolutionDownBy: target.scale,
       });
       retry.degradationPreference = target.fallback;
       try {

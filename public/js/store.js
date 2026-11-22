@@ -7,7 +7,7 @@ const DEFAULTS = {
   micMuted: true,
   micId: '',
   speakerId: '',
-  noiseSuppression: 'rnnoise',
+  noiseSuppression: (navigator.hardwareConcurrency || 8) <= 4 ? 'browser' : 'rnnoise',
   echoCancellation: true,
   autoGainControl: true,
   inputVolume: 100,

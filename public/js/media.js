@@ -9,7 +9,7 @@ export const CODEC_LABEL = {
 export const BITRATES = [3000, 5000, 8000, 12000, 16000, 25000, 40000];
 
 export const PRIORITY = {
-  quality: { degradation: 'maintain-framerate-and-resolution', fallback: 'maintain-framerate', hint: 'motion' },
+  quality: { degradation: 'balanced', fallback: 'maintain-framerate', hint: 'motion' },
   resolution: { degradation: 'maintain-framerate', fallback: 'maintain-framerate', hint: 'motion' },
   framerate: { degradation: 'maintain-resolution', fallback: 'maintain-resolution', hint: 'detail' },
 };
@@ -17,10 +17,27 @@ export const PRIORITY = {
 const RESOLUTION = { 720: [1280, 720], 1080: [1920, 1080], 1440: [2560, 1440] };
 const AUTO_KBPS = { 720: [3500, 5000], 1080: [6000, 9000], 1440: [9000, 14000], source: [12000, 20000] };
 const FALLBACK_ORDER = ['video/h264', 'video/vp9', 'video/vp8', 'video/av1', 'video/h265'];
+const PIXEL_BUDGET = { software: 1920 * 1080 * 60, hardware: 1920 * 1080 * 60 * 2 };
+const MIN_FPS = 15;
+const SOURCE_MAX_HEIGHT = 1440;
+const REDUCED = { scale: 1.5, fps: 30 };
 const hardwareCache = new Map();
 
 export function priorityOf(quality) {
   return PRIORITY[quality.priority] || PRIORITY.quality;
+}
+
+export function encoderLoad(quality, source, viewers, hardware, reduced) {
+  const width = source?.width || 1920;
+  const height = source?.height || 1080;
+  const pixels = width * height;
+  let fps = Math.min(quality.fps, source?.frameRate || quality.fps);
+  if (reduced) fps = Math.min(fps, REDUCED.fps);
+  const budget = PIXEL_BUDGET[hardware ? 'hardware' : 'software'] / Math.max(1, viewers);
+  if (pixels * fps > budget && quality.priority === 'framerate') fps = Math.max(MIN_FPS, Math.floor(budget / pixels));
+  let scale = Math.max(1, Math.sqrt((pixels * fps) / budget));
+  if (reduced) scale = Math.max(scale, REDUCED.scale);
+  return { scale: Math.ceil(scale * 100) / 100, fps };
 }
 
 export function targetBitrate(quality) {
@@ -36,6 +53,8 @@ export function videoConstraints(quality) {
   if (size) {
     constraints.width = { max: size[0] };
     constraints.height = { max: size[1] };
+  } else {
+    constraints.height = { max: SOURCE_MAX_HEIGHT };
   }
   return constraints;
 }
@@ -109,6 +128,7 @@ export function isHardware(mime, quality) {
 export async function resolveCodec(quality) {
   const list = sendCodecs();
   if (quality.codec !== 'auto' && list.includes(quality.codec)) return quality.codec;
+  if (list.includes('video/VP9')) return 'video/VP9';
   for (const mime of ['video/AV1', 'video/H265', 'video/H264', 'video/VP9']) {
     if (list.includes(mime) && (await isHardware(mime, quality))) return mime;
   }

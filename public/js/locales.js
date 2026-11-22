@@ -76,6 +76,8 @@ export const STRINGS = {
     'toast.micBlocked': 'Microphone is blocked. Allow it from the address bar to talk.',
     'toast.noMic': 'No microphone found. You can still listen.',
     'toast.noRnnoise': 'Advanced noise suppression is unavailable here. Using the browser’s instead.',
+    'toast.loadStart': 'Your PC is on the lighter side, so your stream starts at {quality} and goes up on its own if there’s headroom.',
+    'toast.loadDown': 'Your PC is overloaded, so your stream dropped to {quality}. It goes back up when the load eases.',
 
     'share.tabs': 'Stream settings',
     'share.basic': 'Basic',
@@ -94,8 +96,8 @@ export const STRINGS = {
     'share.auto': 'Auto ({value})',
     'share.hardware': '{codec} (hardware)',
     'share.thisCodec': 'This codec',
-    'share.gpuHint': '{codec} encodes on your GPU, so your game keeps its frame rate.',
-    'share.cpuHint': '{codec} encodes on your CPU. If your game stutters, lower the resolution or pick a hardware codec.',
+    'share.gpuHint': '{codec} encodes on your GPU. It spares your CPU, but competes with your game for the GPU.',
+    'share.cpuHint': '{codec} encodes on your CPU and leaves the GPU to your game. If your PC can’t keep up, quality drops automatically.',
 
     'user.volume': 'Volume',
     'user.mute': 'Mute for me',
@@ -246,6 +248,8 @@ export const STRINGS = {
     'toast.micBlocked': 'O microfone está bloqueado. Libere pela barra de endereço para falar.',
     'toast.noMic': 'Nenhum microfone encontrado. Você ainda pode ouvir.',
     'toast.noRnnoise': 'A supressão de ruído avançada não está disponível aqui. Usando a do navegador.',
+    'toast.loadStart': 'Seu PC é mais modesto, então a transmissão começa em {quality} e sobe sozinha se houver folga.',
+    'toast.loadDown': 'Seu PC está sobrecarregado, então a transmissão caiu para {quality}. Ela volta a subir quando a carga diminuir.',
 
     'share.tabs': 'Configurações da transmissão',
     'share.basic': 'Básico',
@@ -264,8 +268,8 @@ export const STRINGS = {
     'share.auto': 'Automático ({value})',
     'share.hardware': '{codec} (hardware)',
     'share.thisCodec': 'Este codec',
-    'share.gpuHint': '{codec} codifica na sua GPU, então seu jogo mantém a taxa de quadros.',
-    'share.cpuHint': '{codec} codifica na sua CPU. Se o jogo travar, reduza a resolução ou escolha um codec de hardware.',
+    'share.gpuHint': '{codec} codifica na sua GPU. Alivia a CPU, mas disputa a GPU com o jogo.',
+    'share.cpuHint': '{codec} codifica na sua CPU e deixa a GPU para o jogo. Se o PC não der conta, a qualidade é reduzida automaticamente.',
 
     'user.volume': 'Volume',
     'user.mute': 'Silenciar para mim',
@@ -416,6 +420,8 @@ export const STRINGS = {
     'toast.micBlocked': 'El micrófono está bloqueado. Permítelo desde la barra de direcciones para hablar.',
     'toast.noMic': 'No se encontró ningún micrófono. Aun así puedes escuchar.',
     'toast.noRnnoise': 'La supresión de ruido avanzada no está disponible aquí. Se usará la del navegador.',
+    'toast.loadStart': 'Tu PC es más modesto, así que la transmisión empieza en {quality} y sube sola si hay margen.',
+    'toast.loadDown': 'Tu PC está sobrecargado, así que la transmisión bajó a {quality}. Volverá a subir cuando baje la carga.',
 
     'share.tabs': 'Configuración de la transmisión',
     'share.basic': 'Básico',
@@ -434,8 +440,8 @@ export const STRINGS = {
     'share.auto': 'Automático ({value})',
     'share.hardware': '{codec} (hardware)',
     'share.thisCodec': 'Este códec',
-    'share.gpuHint': '{codec} codifica en tu GPU, así que tu juego mantiene los fotogramas.',
-    'share.cpuHint': '{codec} codifica en tu CPU. Si el juego se traba, baja la resolución o elige un códec por hardware.',
+    'share.gpuHint': '{codec} codifica en tu GPU. Alivia la CPU, pero compite con el juego por la GPU.',
+    'share.cpuHint': '{codec} codifica en tu CPU y deja la GPU para el juego. Si el PC no da abasto, la calidad baja automáticamente.',
 
     'user.volume': 'Volumen',
     'user.mute': 'Silenciar para mí',

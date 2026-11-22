@@ -7,6 +7,7 @@ import {
   CODEC_LABEL,
   captureMic,
   captureScreen,
+  encoderLoad,
   isHardware,
   priorityOf,
   resolveCodec,
@@ -15,6 +16,7 @@ import {
   videoConstraints,
 } from './media.js';
 import { readInbound, readOutbound } from './stats.js';
+import { StreamGuard, ViewerGuard, isWeakDevice, lightStep, loadSteps, stepConstraints, stepLabel } from './load.js';
 import { loadPerson, loadSettings, savePerson, saveSettings } from './store.js';
 import { icon } from './icons.js';
 import { LANGUAGES, language, longDate, number, setLanguage, systemLanguage, t, translate } from './i18n.js';
@@ -49,12 +51,19 @@ const local = {
   screenAudio: null,
   shareAudio: settings.quality.audio,
   codec: null,
-  encoding: () => ({
-    maxBitrate: targetBitrate(settings.quality) * 1000,
-    maxFramerate: settings.quality.fps,
-    degradation: priorityOf(settings.quality).degradation,
-    fallback: priorityOf(settings.quality).fallback,
-  }),
+  hardware: false,
+  guard: null,
+  encoding: (rtc) => {
+    const source = local.screenVideo?.getSettings();
+    const load = encoderLoad(settings.quality, source, app.watchers.size, local.hardware, rtc?.reduced);
+    return {
+      maxBitrate: Math.round((targetBitrate(settings.quality) * 1000) / load.scale),
+      maxFramerate: load.fps,
+      scale: load.scale,
+      degradation: priorityOf(settings.quality).degradation,
+      fallback: priorityOf(settings.quality).fallback,
+    };
+  },
   bwe: () => {
     const kbps = targetBitrate(settings.quality);
     return { start: Math.min(kbps, 6000), min: Math.min(Math.round(kbps / 4), 2500) };
@@ -86,6 +95,7 @@ const app = {
   menuTile: null,
   stripHidden: false,
   statsBusy: false,
+  healthBusy: false,
   switching: false,
   codecRender: 0,
   resizer: null,
@@ -374,7 +384,7 @@ async function join() {
   app.focus = null;
   try {
     app.iceServers = await iceReady;
-    local.codec = await resolveCodec(settings.quality);
+    await resolveEncoder();
   } finally {
     app.joining = false;
   }
@@ -386,7 +396,7 @@ async function join() {
     onMessage: onSignalMessage,
     onDown: () => setConnected(false),
   });
-  app.timers.push(setInterval(tickLevels, 100), setInterval(tickStats, 1000));
+  app.timers.push(setInterval(tickLevels, 100), setInterval(tickStats, 1000), setInterval(tickHealth, 2000));
 }
 
 function showRoom() {
@@ -421,7 +431,7 @@ function leave(mode, extra) {
   }
   for (const id of [...app.peers.keys()]) removePeer(id, false);
   local.screenStream?.getTracks().forEach((t) => t.stop());
-  Object.assign(local, { screenStream: null, screenVideo: null, screenAudio: null });
+  Object.assign(local, { screenStream: null, screenVideo: null, screenAudio: null, guard: null });
   app.micSeq++;
   closeMic(local.mic);
   local.mic = null;
@@ -532,8 +542,9 @@ function connectPeer(peer, initiator) {
 
 function reconnectPeer(peer, state, initiator) {
   peer.rtc?.close();
-  Object.assign(peer, { state, conn: 'new', remote: null, inPrev: null, outPrev: null });
+  Object.assign(peer, { state, conn: 'new', remote: null, inPrev: null, outPrev: null, healthIn: null, healthOut: null, health: null });
   if (app.watchers.delete(peer.id)) {
+    retuneEncoders();
     paintSelfStream();
     broadcastState();
   }
@@ -567,6 +578,9 @@ function addPeer(info, initiator, announce) {
     streamTile: null,
     inPrev: null,
     outPrev: null,
+    healthIn: null,
+    healthOut: null,
+    health: null,
   };
   app.peers.set(peer.id, peer);
   peer.tile = createUserTile(peer.id, peer);
@@ -598,7 +612,10 @@ function removePeer(id, announce) {
   if (peer.streamTile) dropStreamTile(peer.streamTile);
   app.peers.delete(id);
   app.loud.delete(id);
-  if (app.watchers.delete(id)) broadcastState();
+  if (app.watchers.delete(id)) {
+    retuneEncoders();
+    broadcastState();
+  }
   paintStreams();
   if (app.popPeer === peer) closePop();
   if (app.focus && ownerOf(app.focus) === id) setFocus(null);
@@ -629,6 +646,7 @@ function onSignal(from, data) {
   const peer = app.peers.get(from);
   if (!peer || !data) return;
   if (data.type === 'watch') setWatcher(peer, !!data.on);
+  else if (data.type === 'quality') setViewerQuality(peer, data.level);
   else peer.rtc.handle(data);
 }
 
@@ -638,10 +656,20 @@ function setWatcher(peer, on) {
   if (live) app.watchers.add(peer.id);
   else app.watchers.delete(peer.id);
   peer.rtc.watching = live;
+  if (changed) peer.rtc.reduced = false;
   peer.outPrev = null;
+  peer.healthOut = null;
   peer.rtc.sync();
+  if (changed) retuneEncoders(peer.id);
   paintSelfStream();
   if (changed) broadcastState();
+}
+
+function setViewerQuality(peer, level) {
+  const reduced = level === 'low';
+  if (peer.rtc.reduced === reduced) return;
+  peer.rtc.reduced = reduced;
+  if (app.watchers.has(peer.id)) peer.rtc.sync();
 }
 
 function createUserTile(key, peer) {
@@ -987,6 +1015,8 @@ function watch(peer) {
   if (!peer.watching) {
     peer.watching = true;
     peer.inPrev = null;
+    peer.healthIn = null;
+    peer.health = new ViewerGuard();
     peer.streamTile.classList.add('is-loading');
     app.signal?.send({ t: 'signal', to: peer.id, data: { type: 'watch', on: true } });
     attachStream(peer);
@@ -999,6 +1029,7 @@ function watch(peer) {
 function unwatch(peer, notify = true) {
   if (!peer?.watching) return;
   peer.watching = false;
+  peer.health = null;
   if (notify) app.signal?.send({ t: 'signal', to: peer.id, data: { type: 'watch', on: false } });
   app.mixer?.setVolume(`${peer.id}:screen`, 0);
   const tile = peer.streamTile;
@@ -1097,6 +1128,13 @@ function showPreview() {
   preview.play().catch(() => {});
 }
 
+function syncPreview() {
+  const preview = app.selfStream?.querySelector('video');
+  if (!preview?.srcObject) return;
+  if (document.hidden) preview.pause();
+  else preview.play().catch(() => {});
+}
+
 async function startShare() {
   if (local.screenVideo || !CAN_SHARE || !app.mixer) return;
   closePop();
@@ -1116,6 +1154,8 @@ async function startShare() {
   layout();
   app.mixer.chime('live');
   if (settings.quality.audio && !local.screenAudio) toast(t('toast.noShareAudio'));
+  await setupLoad('auto');
+  if (local.guard?.step > 0) toast(t('toast.loadStart', { quality: stepLabel(local.guard.steps[local.guard.step]) }));
 }
 
 async function switchShare() {
@@ -1133,6 +1173,7 @@ async function switchShare() {
   const previous = local.screenStream;
   adoptScreen(stream);
   showPreview();
+  await setupLoad('keep');
   await Promise.all([...app.watchers].map((id) => app.peers.get(id)?.rtc.sync()));
   previous.getTracks().forEach((t) => t.stop());
   if (settings.quality.audio && !local.screenAudio) toast(t('toast.noShareAudio'));
@@ -1141,7 +1182,7 @@ async function switchShare() {
 function stopShare() {
   if (!local.screenVideo) return;
   local.screenStream.getTracks().forEach((t) => t.stop());
-  Object.assign(local, { screenStream: null, screenVideo: null, screenAudio: null });
+  Object.assign(local, { screenStream: null, screenVideo: null, screenAudio: null, guard: null });
   app.watchers.clear();
   for (const peer of app.peers.values()) {
     peer.rtc.watching = false;
@@ -1159,10 +1200,10 @@ function stopShare() {
 
 async function applyQuality(key) {
   saveSettings(settings);
-  if (key === 'codec') {
-    const codec = await resolveCodec(settings.quality);
-    if (codec !== local.codec) {
-      local.codec = codec;
+  if (key === 'codec' || key === 'resolution' || key === 'fps') {
+    const before = local.codec;
+    await resolveEncoder();
+    if (local.codec !== before) {
       broadcastState();
       for (const peer of app.peers.values()) {
         peer.rtc.applyCodecs();
@@ -1172,16 +1213,51 @@ async function applyQuality(key) {
   }
   const video = local.screenVideo;
   if (!video) return;
-  if (key === 'resolution' || key === 'fps') {
+  if (key === 'priority') video.contentHint = priorityOf(settings.quality).hint;
+  if (key === 'audio') local.shareAudio = settings.quality.audio;
+  if (key === 'resolution' || key === 'fps' || key === 'priority') {
     try {
       await video.applyConstraints(videoConstraints(settings.quality));
     } catch (err) {
       console.warn('constraints', err);
     }
+    await setupLoad('top');
+    return;
   }
-  if (key === 'priority') video.contentHint = priorityOf(settings.quality).hint;
-  if (key === 'audio') local.shareAudio = settings.quality.audio;
-  for (const id of app.watchers) app.peers.get(id)?.rtc.sync();
+  retuneEncoders();
+}
+
+async function setupLoad(mode) {
+  const video = local.screenVideo;
+  if (!video) return;
+  const steps = loadSteps(settings.quality, video.getSettings().height);
+  let step = 0;
+  if (mode === 'keep' && local.guard) step = Math.min(local.guard.step, steps.length - 1);
+  else if (mode === 'auto' && isWeakDevice() && !local.hardware) step = lightStep(steps);
+  local.guard = new StreamGuard(steps, step);
+  await applyLoadStep();
+}
+
+async function applyLoadStep() {
+  const { guard, screenVideo: video } = local;
+  if (!guard || !video) return;
+  const constraints = guard.step === 0 ? videoConstraints(settings.quality) : stepConstraints(guard.steps[guard.step]);
+  try {
+    await video.applyConstraints(constraints);
+  } catch (err) {
+    console.warn('constraints', err);
+  }
+  retuneEncoders();
+}
+
+async function resolveEncoder() {
+  const codec = await resolveCodec(settings.quality);
+  local.hardware = await isHardware(codec, settings.quality);
+  local.codec = codec;
+}
+
+function retuneEncoders(skip) {
+  for (const id of app.watchers) if (id !== skip) app.peers.get(id)?.rtc.sync();
 }
 
 async function openMic({ restart = false } = {}) {
@@ -1403,6 +1479,50 @@ async function tickStats() {
   } finally {
     app.statsBusy = false;
   }
+}
+
+async function tickHealth() {
+  if (app.healthBusy || !app.mixer) return;
+  app.healthBusy = true;
+  try {
+    await checkViewing();
+    await checkStreaming();
+  } catch (err) {
+    console.warn('health', err);
+  } finally {
+    app.healthBusy = false;
+  }
+}
+
+async function checkViewing() {
+  for (const peer of app.peers.values()) {
+    if (!peer.watching || !peer.rtc?.rx) continue;
+    const result = await readInbound(peer.rtc.rx.video.receiver, peer.healthIn);
+    if (!peer.watching) continue;
+    peer.healthIn = result.previous;
+    peer.health ??= new ViewerGuard();
+    const level = peer.health.update(result.data);
+    if (level) app.signal?.send({ t: 'signal', to: peer.id, data: { type: 'quality', level } });
+  }
+}
+
+async function checkStreaming() {
+  const guard = local.guard;
+  if (!guard || !local.screenVideo || !app.watchers.size) return;
+  const samples = [];
+  for (const id of app.watchers) {
+    const peer = app.peers.get(id);
+    if (!peer?.rtc.tx) continue;
+    const result = await readOutbound(peer.rtc.tx.video.sender, peer.healthOut);
+    peer.healthOut = result.previous;
+    if (result.data) samples.push(result.data);
+  }
+  if (local.guard !== guard) return;
+  const before = guard.step;
+  const step = guard.update(samples, Date.now());
+  if (step === null) return;
+  await applyLoadStep();
+  if (step > before) toast(t('toast.loadDown', { quality: stepLabel(guard.steps[step]) }));
 }
 
 function inboundRows(d) {
@@ -2084,6 +2204,7 @@ function bindGlobal() {
     true,
   );
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', syncPreview);
   document.addEventListener('fullscreenchange', () => {
     if (app.pop === dom.streamMenu) closePop();
     hideTip();

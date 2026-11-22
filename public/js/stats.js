@@ -13,6 +13,23 @@ function rate(current, previous, key) {
   return ((current[key] - previous[key]) * 8) / elapsed;
 }
 
+function delta(current, previous, key) {
+  if (!previous || previous[key] == null || current[key] == null) return null;
+  return current[key] - previous[key];
+}
+
+function perFrame(current, previous, timeKey, frameKey) {
+  const frames = delta(current, previous, frameKey);
+  const time = delta(current, previous, timeKey);
+  return frames > 0 && time != null ? (time / frames) * 1000 : null;
+}
+
+function dropRatio(current, previous) {
+  const received = delta(current, previous, 'framesReceived');
+  const dropped = delta(current, previous, 'framesDropped');
+  return received > 0 && dropped != null ? Math.max(0, dropped / received) : null;
+}
+
 function lossPercent(current, previous) {
   if (!previous) return null;
   const lost = (current.packetsLost ?? 0) - (previous.packetsLost ?? 0);
@@ -39,6 +56,9 @@ export async function readInbound(receiver, previous) {
       loss: lossPercent(rtp, previous),
       jitter: rtp.jitter != null ? rtp.jitter * 1000 : null,
       freezes: rtp.freezeCount,
+      newFreezes: delta(rtp, previous, 'freezeCount'),
+      decodeMs: perFrame(rtp, previous, 'totalDecodeTime', 'framesDecoded'),
+      dropRatio: dropRatio(rtp, previous),
     },
     previous: rtp,
   };
@@ -63,6 +83,7 @@ export async function readOutbound(sender, previous) {
       encoder: rtp.encoderImplementation,
       hardware: rtp.powerEfficientEncoder,
       limit: rtp.qualityLimitationReason,
+      encodeMs: perFrame(rtp, previous, 'totalEncodeTime', 'framesEncoded'),
       rtt: remote?.roundTripTime != null ? remote.roundTripTime * 1000 : null,
     },
     previous: rtp,
